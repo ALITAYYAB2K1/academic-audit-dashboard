@@ -42,16 +42,37 @@ describe('calculateCompliance', () => {
   });
 
   it('computes weightedCompliancePercent accurately with criterion weights (1..3)', () => {
-    // Unweighted: (1 + 0) / 2 = 50%
-    // Weighted: (1*3 + 0*1) / (3 + 1) = 3 / 4 = 75%
+    // Unweighted: (1 + 0.5 + 0) / 3 = 50%
+    // Weighted: (1*3 + 0.5*2 + 0*1) / (3 + 2 + 1) = 4 / 6 = 66.67%
     const result = calculateCompliance([
       { rating: RatingValue.COMPLIANT, weight: 3 },
+      { rating: RatingValue.PARTIALLY_COMPLIANT, weight: 2 },
       { rating: RatingValue.NON_COMPLIANT, weight: 1 },
       { rating: RatingValue.NA, weight: 3 },
     ]);
     expect(result.compliancePercent).toBe(50);
-    expect(result.weightedCompliancePercent).toBe(75);
-    expect(result.applicableCount).toBe(2);
+    expect(result.weightedCompliancePercent).toBe(66.67);
+    expect(result.applicableCount).toBe(3);
+  });
+
+  it('computes readiness gap cleanly (auditorWeighted - selfWeighted)', () => {
+    const selfStats = calculateCompliance([
+      { rating: RatingValue.COMPLIANT, weight: 3 },
+      { rating: RatingValue.COMPLIANT, weight: 2 },
+    ]);
+    const auditorStats = calculateCompliance([
+      { rating: RatingValue.COMPLIANT, weight: 3 },
+      { rating: RatingValue.NON_COMPLIANT, weight: 2 },
+    ]);
+    const readinessGap =
+      Math.round(
+        (auditorStats.weightedCompliancePercent -
+          selfStats.weightedCompliancePercent) *
+          100,
+      ) / 100;
+    expect(selfStats.weightedCompliancePercent).toBe(100);
+    expect(auditorStats.weightedCompliancePercent).toBe(60);
+    expect(readinessGap).toBe(-40);
   });
 
   it('returns 0% (never NaN or Infinity) when all ratings are NA', () => {

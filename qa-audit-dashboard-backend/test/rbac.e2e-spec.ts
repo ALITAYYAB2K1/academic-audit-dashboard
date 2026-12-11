@@ -80,7 +80,20 @@ describe('Multi-Campus RBAC & Tenant Isolation (e2e)', () => {
       .expect(403);
   });
 
-  it('returns 403 when DEPT_FOCAL_PERSON (CS) attempts to submit a self-assessment for another department (BBA)', async () => {
+  it('returns 403 when AUDITOR attempts to clone a ChecklistTemplate into a cycle', async () => {
+    const cycle = await prisma.auditCycle.findFirstOrThrow({
+      where: { academicTerm: 'Fall-2026' },
+    });
+    const tpl = await prisma.checklistTemplate.findFirstOrThrow();
+
+    await request(app.getHttpServer())
+      .post(`/api/cycles/${cycle.id}/clone-template`)
+      .set('Authorization', `Bearer ${auditorToken}`)
+      .send({ templateId: tpl.id })
+      .expect(403);
+  });
+
+  it('returns 403 when DEPT_FOCAL_PERSON (CS) attempts to submit a self-assessment for Management Sciences (BBA)', async () => {
     const cycle = await prisma.auditCycle.findFirstOrThrow({
       where: { academicTerm: 'Fall-2026' },
       include: { criteria: { take: 1 } },
@@ -97,6 +110,26 @@ describe('Multi-Campus RBAC & Tenant Isolation (e2e)', () => {
         departmentId: bbaDept.id,
         criterionId: cycle.criteria[0].id,
         rating: RatingValue.COMPLIANT,
+      })
+      .expect(403);
+  });
+
+  it('returns 403 when DEPT_FOCAL_PERSON (CS) attempts to submit a CAP on a BBA observation', async () => {
+    const bbaDept = await prisma.department.findFirstOrThrow({
+      where: { code: 'BBA', campus: { code: 'ISB-E8' } },
+    });
+    const bbaObservation = await prisma.observation.findFirstOrThrow({
+      where: { departmentId: bbaDept.id },
+    });
+
+    await request(app.getHttpServer())
+      .post(`/api/observations/${bbaObservation.id}/cap`)
+      .set('Authorization', `Bearer ${focalCsToken}`)
+      .send({
+        rootCause: 'Cross-department unauthorized attempt',
+        correctiveAction: 'Should be blocked with 403',
+        responsiblePerson: 'CS Focal',
+        targetDate: '2026-12-30T00:00:00Z',
       })
       .expect(403);
   });

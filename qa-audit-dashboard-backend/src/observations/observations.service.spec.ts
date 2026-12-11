@@ -4,6 +4,7 @@ import { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
 import {
   CapStatus,
+  ObservationSeverity,
   ObservationStatus,
   UserRole,
 } from '../generated/prisma/client';
@@ -273,8 +274,9 @@ describe('ObservationsService & observation-rules', () => {
         id: 'obs-1',
         cycleId: 'cycle-1',
         departmentId: 'dept-cs',
+        severity: ObservationSeverity.MINOR_NC,
         status: ObservationStatus.CAP_SUBMITTED,
-        cap: { id: 'cap-1' },
+        cap: { id: 'cap-1', targetDate: new Date('2026-12-25T00:00:00Z'), _count: { evidences: 0 } },
       });
       mockPrisma.auditAssignment.findUnique.mockResolvedValue({ id: 'assign-1' });
 
@@ -285,6 +287,90 @@ describe('ObservationsService & observation-rules', () => {
           auditorUser,
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws BadRequestException when closing a MAJOR_NC with 0 CapEvidence files attached', async () => {
+      mockPrisma.observation.findUnique.mockResolvedValue({
+        id: 'obs-major',
+        cycleId: 'cycle-1',
+        departmentId: 'dept-cs',
+        severity: ObservationSeverity.MAJOR_NC,
+        status: ObservationStatus.CAP_SUBMITTED,
+        cap: {
+          id: 'cap-major',
+          targetDate: new Date('2026-12-25T00:00:00Z'),
+          _count: { evidences: 0 },
+        },
+      });
+      mockPrisma.auditAssignment.findUnique.mockResolvedValue({ id: 'assign-1' });
+
+      await expect(
+        service.verifyCap(
+          'obs-major',
+          { decision: 'CLOSE', remarks: 'Trying to close without proof' },
+          auditorUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('allows closing a MAJOR_NC when >= 1 CapEvidence file is attached', async () => {
+      mockPrisma.observation.findUnique.mockResolvedValue({
+        id: 'obs-major',
+        cycleId: 'cycle-1',
+        departmentId: 'dept-cs',
+        severity: ObservationSeverity.MAJOR_NC,
+        status: ObservationStatus.CAP_SUBMITTED,
+        cap: {
+          id: 'cap-major',
+          targetDate: new Date('2026-12-25T00:00:00Z'),
+          _count: { evidences: 1 },
+        },
+      });
+      mockPrisma.auditAssignment.findUnique.mockResolvedValue({ id: 'assign-1' });
+      mockTx.observation.update.mockResolvedValue({
+        id: 'obs-major',
+        status: ObservationStatus.VERIFIED_CLOSED,
+        closedAt: new Date(),
+        cap: { id: 'cap-major', status: CapStatus.APPROVED, escalatedAt: null },
+      });
+
+      const result = await service.verifyCap(
+        'obs-major',
+        { decision: 'CLOSE', remarks: 'Proof verified' },
+        auditorUser,
+      );
+      expect(result.status).toBe(ObservationStatus.VERIFIED_CLOSED);
+    });
+
+    it('allows closing MINOR_NC and OFI without CapEvidence files', async () => {
+      for (const severity of [ObservationSeverity.MINOR_NC, ObservationSeverity.OFI]) {
+        mockPrisma.observation.findUnique.mockResolvedValueOnce({
+          id: `obs-${severity}`,
+          cycleId: 'cycle-1',
+          departmentId: 'dept-cs',
+          severity,
+          status: ObservationStatus.CAP_SUBMITTED,
+          cap: {
+            id: `cap-${severity}`,
+            targetDate: new Date('2026-12-25T00:00:00Z'),
+            _count: { evidences: 0 },
+          },
+        });
+        mockPrisma.auditAssignment.findUnique.mockResolvedValueOnce({ id: 'assign-1' });
+        mockTx.observation.update.mockResolvedValueOnce({
+          id: `obs-${severity}`,
+          status: ObservationStatus.VERIFIED_CLOSED,
+          closedAt: new Date(),
+          cap: { id: `cap-${severity}`, status: CapStatus.APPROVED },
+        });
+
+        const res = await service.verifyCap(
+          `obs-${severity}`,
+          { decision: 'CLOSE', remarks: 'Verified' },
+          auditorUser,
+        );
+        expect(res.status).toBe(ObservationStatus.VERIFIED_CLOSED);
+      }
     });
   });
 
