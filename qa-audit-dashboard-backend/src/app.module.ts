@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import * as crypto from 'node:crypto';
+import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -8,6 +12,7 @@ import { CyclesModule } from './cycles/cycles.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DepartmentsModule } from './departments/departments.module';
 import { EvidenceModule } from './evidence/evidence.module';
+import { ObservabilityModule } from './observability/observability.module';
 import { ObservationsModule } from './observations/observations.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RatingsModule } from './ratings/ratings.module';
@@ -16,7 +21,49 @@ import { ReportsModule } from './reports/reports.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    LoggerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const nodeEnv = configService.get<string>('NODE_ENV') ?? 'development';
+        const isProd = nodeEnv === 'production';
+        const isTest = nodeEnv === 'test';
+
+        return {
+          pinoHttp: {
+            level: isTest ? 'silent' : isProd ? 'info' : 'debug',
+            genReqId: (req) => {
+              const headerId = req.headers['x-request-id'];
+              if (typeof headerId === 'string' && headerId.trim().length > 0) {
+                return headerId;
+              }
+              return crypto.randomUUID();
+            },
+            redact: {
+              paths: ['req.headers.authorization', 'req.body.password'],
+              censor: '[REDACTED]',
+            },
+            transport:
+              !isProd && !isTest
+                ? {
+                    target: 'pino-pretty',
+                    options: {
+                      singleLine: true,
+                      colorize: true,
+                    },
+                  }
+                : undefined,
+          },
+        };
+      },
+    }),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 120,
+      },
+    ]),
     PrismaModule,
+    ObservabilityModule,
     CommonModule,
     AuthModule,
     DepartmentsModule,
@@ -28,6 +75,12 @@ import { ReportsModule } from './reports/reports.module';
     ReportsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}
