@@ -9,6 +9,8 @@ import {
   ObservationSeverity,
   ObservationStatus,
 } from "@/types/api";
+import { GlassCard } from "@/components/ui/glass-card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   ObservationStatusBadge,
   OverdueBadge,
@@ -39,7 +41,9 @@ export function PriorityObservationsCard({
 
   const counts = useMemo(() => {
     const overdue = observations.filter((o) => o.isOverdue).length;
-    const escalated = observations.filter((o) => Boolean(o.cap?.escalatedAt)).length;
+    const escalated = observations.filter((o) =>
+      Boolean(o.cap?.escalatedAt)
+    ).length;
     const major = observations.filter(
       (o) => o.severity === ObservationSeverity.MAJOR_NC
     ).length;
@@ -55,7 +59,6 @@ export function PriorityObservationsCard({
       return true;
     });
 
-    // Sort overdue first, then Major NC, then open/reopened
     return [...list].sort((a, b) => {
       if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
       const sevWeight = {
@@ -82,54 +85,30 @@ export function PriorityObservationsCard({
     });
   }, [observations, filter]);
 
-  const tabs: { key: QueueFilter; label: string; count: number }[] = [
-    { key: "ALL", label: "All", count: counts.all },
-    { key: "OVERDUE", label: "Overdue", count: counts.overdue },
-    { key: "ESCALATED", label: "Escalated", count: counts.escalated },
-    { key: "MAJOR_NC", label: "Major NC", count: counts.major },
-  ];
-
   return (
-    <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-      {/* Header & Filter Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-5 py-3.5">
+    <GlassCard className="overflow-hidden animate-glass-enter">
+      {/* Header & Segmented Filter Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-4">
         <div>
-          <h2 className="font-serif text-[18px] font-semibold leading-snug text-[#182230]">
+          <h2 className="font-serif text-[18px] font-semibold leading-snug text-[var(--ink-primary)]">
             Priority Observations &amp; Overdue CAP Queue
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#4F5B6B]">
+          <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
             Non-conformities prioritized by CAP deadline breach and severity.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 rounded border border-[#CFC6B4] bg-[#E2DACB] p-0.5">
-          {tabs.map((tab) => {
-            const active = filter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilter(tab.key)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded px-2.5 py-1 text-[11.5px] font-semibold transition-colors duration-150 cursor-pointer",
-                  active
-                    ? "bg-[#0D213D] text-[#F4F0E6]"
-                    : "text-[#4F5B6B] hover:text-[#182230]"
-                )}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    "font-mono text-[10.5px] tabular-nums",
-                    active ? "text-[#EFE5C8]" : "text-[#4F5B6B]"
-                  )}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl<QueueFilter>
+          size="sm"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "ALL", label: "All", count: counts.all },
+            { value: "OVERDUE", label: "Overdue", count: counts.overdue },
+            { value: "ESCALATED", label: "Escalated", count: counts.escalated },
+            { value: "MAJOR_NC", label: "Major NC", count: counts.major },
+          ]}
+        />
       </div>
 
       {/* Table Body */}
@@ -138,21 +117,23 @@ export function PriorityObservationsCard({
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-12 rounded border border-[#CFC6B4] parchment-skeleton"
+              className="h-12 rounded-xl border border-[var(--border-glass)] skeleton-parchment"
             />
           ))}
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-          <CheckCircle2 className="h-7 w-7 text-[#3E6250]" />
-          <p className="mt-2 text-[13.5px] font-semibold text-[#182230]">
+          <CheckCircle2 className="h-7 w-7 text-[var(--status-ok)]" />
+          <p className="mt-2 text-[13.5px] font-semibold text-[var(--ink-primary)]">
             {filter === "OVERDUE"
               ? "No overdue CAPs in this cycle"
+              : filter === "ESCALATED"
+              ? "No auto-escalated CAPs"
               : filter === "MAJOR_NC"
               ? "No Major Non-Conformities recorded"
               : "No observations logged yet for this cycle"}
           </p>
-          <p className="mt-1 text-[12px] text-[#4F5B6B]">
+          <p className="mt-1 text-[12px] text-[var(--ink-secondary)]">
             All findings matching this filter are currently clear.
           </p>
         </div>
@@ -160,15 +141,15 @@ export function PriorityObservationsCard({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-[#CFC6B4] bg-[#E2DACB] text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
-                <th className="px-4 py-2.5">Dept / Code</th>
-                <th className="px-4 py-2.5">Finding &amp; Severity</th>
-                <th className="px-4 py-2.5">CAP Target</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5 text-right">Ledger</th>
+              <tr className="border-b border-[var(--border-glass)] bg-[var(--glass-recessed)]/70 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                <th className="px-4 py-3">Dept / Code</th>
+                <th className="px-4 py-3">Finding &amp; Severity</th>
+                <th className="px-4 py-3">CAP Target</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Ledger</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#CFC6B4] text-[12.5px]">
+            <tbody className="divide-y divide-[var(--border-glass)] text-[12.5px]">
               {filtered.slice(0, 8).map((obs) => {
                 const daysOverdue = obs.isOverdue
                   ? getDaysOverdue(obs.cap?.targetDate)
@@ -178,42 +159,43 @@ export function PriorityObservationsCard({
                   <tr
                     key={obs.id}
                     className={cn(
-                      "transition-colors duration-150 hover:bg-[#EFEAE0]/80",
-                      obs.isOverdue && "bg-[#F0DADA]/25"
+                      "transition-colors duration-150 hover:bg-[var(--glass-hover)]",
+                      obs.isOverdue && "bg-[var(--status-danger-soft)]/45"
                     )}
                   >
                     <td
                       className={cn(
-                        "whitespace-nowrap px-4 py-3 align-top",
-                        obs.isOverdue && "border-l-[3px] border-l-[#A63232]"
+                        "whitespace-nowrap px-4 py-3.5 align-top",
+                        obs.isOverdue &&
+                          "border-l-[3px] border-l-[var(--status-danger)]"
                       )}
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
                         {obs.department.campus?.code && (
-                          <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#F4F0E6]">
+                          <span className="rounded-full bg-[var(--brand-navy)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FAF6EE]">
                             {obs.department.campus.code}
                           </span>
                         )}
-                        <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0D213D]">
+                        <span className="rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-recessed)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--ink-primary)]">
                           {obs.department.code}
                         </span>
-                        <span className="font-mono text-[11px] text-[#4F5B6B] tabular-nums">
+                        <span className="font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
                           {obs.criterion.code}
                         </span>
                       </div>
                       {obs.program && (
-                        <div className="mt-1">
-                          <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#284436]">
+                        <div className="mt-1.5">
+                          <span className="rounded-full border border-[color-mix(in_srgb,var(--status-ok)_35%,transparent)] bg-[var(--status-ok-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--status-ok)]">
                             {obs.program.code}
                           </span>
                         </div>
                       )}
                     </td>
 
-                    <td className="px-4 py-3 align-top">
+                    <td className="px-4 py-3.5 align-top">
                       <Link
                         href={`/observations/${obs.id}`}
-                        className="font-semibold text-[#182230] hover:text-[#0D213D] hover:underline"
+                        className="font-semibold text-[var(--ink-primary)] hover:text-[var(--brand-sky)] hover:underline"
                       >
                         {obs.title}
                       </Link>
@@ -223,41 +205,45 @@ export function PriorityObservationsCard({
                           <OverdueBadge daysOverdue={daysOverdue} />
                         )}
                         {obs.cap?.escalatedAt && (
-                          <span className="rounded border border-[#A63232] bg-[#A63232] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[#F4F0E6]">
+                          <span className="rounded-full bg-[var(--status-danger)] px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[#FAF6EE]">
                             ESCALATED
                           </span>
                         )}
                       </div>
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-3 align-top font-mono text-[11.5px] tabular-nums">
+                    <td className="whitespace-nowrap px-4 py-3.5 align-top font-mono text-[11.5px] tabular-nums">
                       {obs.cap ? (
                         <div>
                           <div
                             className={cn(
-                              "font-medium",
-                              obs.isOverdue ? "text-[#A63232]" : "text-[#182230]"
+                              "font-semibold",
+                              obs.isOverdue
+                                ? "text-[var(--status-danger)]"
+                                : "text-[var(--ink-primary)]"
                             )}
                           >
                             {formatShortDate(obs.cap.targetDate)}
                           </div>
-                          <div className="mt-0.5 max-w-[130px] truncate font-sans text-[11px] text-[#4F5B6B]">
+                          <div className="mt-0.5 max-w-[135px] truncate font-sans text-[11px] text-[var(--ink-secondary)]">
                             {obs.cap.responsiblePerson}
                           </div>
                         </div>
                       ) : (
-                        <span className="text-[#4F5B6B]">Awaiting CAP</span>
+                        <span className="text-[var(--ink-muted)]">
+                          Awaiting CAP
+                        </span>
                       )}
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-3 align-top">
+                    <td className="whitespace-nowrap px-4 py-3.5 align-top">
                       <ObservationStatusBadge status={obs.status} />
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-3 text-right align-top">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right align-top">
                       <Link
                         href={`/observations/${obs.id}`}
-                        className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#0D213D] hover:text-[#B8860B]"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[var(--brand-navy)] dark:text-[var(--brand-sky)] hover:text-[var(--brand-gold)]"
                       >
                         Inspect
                         <ArrowRight className="h-3 w-3" />
@@ -273,19 +259,20 @@ export function PriorityObservationsCard({
 
       {/* Footer */}
       {observations.length > 0 && (
-        <div className="flex items-center justify-between border-t border-[#CFC6B4] bg-[#E2DACB]/45 px-5 py-2.5 text-[12px]">
-          <span className="font-mono text-[11px] text-[#4F5B6B] tabular-nums">
-            Showing {Math.min(filtered.length, 8)} of {filtered.length} matching findings
+        <div className="flex items-center justify-between border-t border-[var(--border-glass)] bg-[var(--glass-recessed)]/50 px-5 py-3 text-[12px]">
+          <span className="font-mono text-[11px] text-[var(--ink-secondary)] tabular-nums">
+            Showing {Math.min(filtered.length, 8)} of {filtered.length} matching
+            findings
           </span>
           <Link
             href="/observations"
-            className="inline-flex items-center gap-1 font-semibold text-[#0D213D] hover:text-[#B8860B]"
+            className="inline-flex items-center gap-1 font-semibold text-[var(--brand-navy)] dark:text-[var(--brand-sky)] hover:text-[var(--brand-gold)]"
           >
             View All Observations
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
       )}
-    </section>
+    </GlassCard>
   );
 }

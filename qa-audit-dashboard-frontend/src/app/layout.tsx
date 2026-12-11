@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import {
-  IBM_Plex_Mono,
+  JetBrains_Mono,
   Newsreader,
   Plus_Jakarta_Sans,
 } from "next/font/google";
@@ -21,18 +21,29 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-ibm-plex-mono",
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "BU Quality Directorate — Academic Mock Audit Portal",
   description:
-    "Bahria University Quality Directorate (Islamabad E-8 Campus) — Module 01: Academic Mock Audit Compliance & CAP Governance Portal.",
+    "Bahria University Quality Directorate — Multi-Campus Academic Mock Audit Compliance, Evidence Vault & CAP Governance Portal.",
 };
+
+const themeInitScript = `
+(function() {
+  try {
+    var t = localStorage.getItem('bu-qa-theme');
+    document.documentElement.dataset.theme = (t === 'dark') ? 'dark' : 'light';
+  } catch (e) {
+    document.documentElement.dataset.theme = 'light';
+  }
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -42,9 +53,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${newsreader.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable} h-full antialiased`}
+      data-theme="light"
+      suppressHydrationWarning
+      className={`${newsreader.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#E8E2D5] text-[#182230] font-sans selection:bg-[#EFE5C8] selection:text-[#0D213D]">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-full font-sans">
         <Providers>{children}</Providers>
       </body>
     </html>

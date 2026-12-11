@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import type { DashboardCycleTrend } from "@/types/api";
+import { GlassCard } from "@/components/ui/glass-card";
 
 interface CycleTrendsCardProps {
   trends: DashboardCycleTrend[];
@@ -21,10 +22,10 @@ interface CycleTrendsCardProps {
 export function CycleTrendsCard({ trends, isLoading }: CycleTrendsCardProps) {
   if (isLoading) {
     return (
-      <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6] p-5">
-        <div className="h-5 w-64 rounded parchment-skeleton" />
-        <div className="mt-4 h-48 rounded border border-[#CFC6B4] parchment-skeleton" />
-      </section>
+      <GlassCard padded>
+        <div className="h-5 w-64 rounded-lg skeleton-parchment" />
+        <div className="mt-4 h-48 rounded-xl border border-[var(--border-glass)] skeleton-parchment" />
+      </GlassCard>
     );
   }
 
@@ -39,50 +40,65 @@ export function CycleTrendsCard({ trends, isLoading }: CycleTrendsCardProps) {
   }));
 
   return (
-    <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-5 py-3.5">
+    <GlassCard className="overflow-hidden animate-glass-enter">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-4">
         <div>
-          <h2 className="font-serif text-[18px] font-semibold leading-snug text-[#182230]">
+          <h2 className="font-serif text-[18px] font-semibold leading-snug text-[var(--ink-primary)]">
             Cycle-over-Cycle Compliance Progression
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#4F5B6B]">
-            Weighted auditor readiness trajectory across academic terms vs. 80% HEC benchmark.
+          <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
+            Weighted auditor readiness trajectory across academic terms vs. 80%
+            HEC benchmark.
           </p>
         </div>
-        <span className="rounded border border-[#B8860B]/40 bg-[#EFE5C8] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#7A5907] tabular-nums">
+        <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-gold)_38%,transparent)] bg-[var(--brand-gold-soft)] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--brand-gold)] tabular-nums">
           {trends.length} TERM{trends.length === 1 ? "" : "S"}
         </span>
       </div>
 
-      <div className="px-4 py-4">
-        <div className="h-[210px] w-full">
+      <div className="px-4 py-5">
+        <div className="h-[215px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart
               data={chartData}
               margin={{ top: 14, right: 24, left: 0, bottom: 4 }}
             >
+              <defs>
+                <linearGradient id="buTrendFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--status-ok)"
+                    stopOpacity={0.28}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--status-ok)"
+                    stopOpacity={0.02}
+                  />
+                </linearGradient>
+              </defs>
               <CartesianGrid
-                stroke="#CFC6B4"
+                stroke="var(--chart-grid)"
                 strokeDasharray="3 3"
                 vertical={false}
               />
               <XAxis
                 dataKey="term"
                 tick={{
-                  fill: "#182230",
+                  fill: "var(--ink-primary)",
                   fontSize: 11.5,
-                  fontFamily: "var(--font-ibm-plex-mono), monospace",
+                  fontFamily: "var(--font-jetbrains-mono), monospace",
                 }}
-                axisLine={{ stroke: "#CFC6B4" }}
+                axisLine={{ stroke: "var(--chart-grid)" }}
                 tickLine={false}
               />
               <YAxis
                 domain={[0, 100]}
                 tickFormatter={(v) => `${v}%`}
                 tick={{
-                  fill: "#4F5B6B",
+                  fill: "var(--chart-axis)",
                   fontSize: 11,
-                  fontFamily: "var(--font-ibm-plex-mono), monospace",
+                  fontFamily: "var(--font-jetbrains-mono), monospace",
                 }}
                 axisLine={false}
                 tickLine={false}
@@ -90,31 +106,34 @@ export function CycleTrendsCard({ trends, isLoading }: CycleTrendsCardProps) {
               />
               <ReferenceLine
                 y={80}
-                stroke="#B8860B"
+                stroke="var(--brand-gold)"
                 strokeDasharray="4 4"
                 strokeWidth={1.5}
                 label={{
                   value: "HEC 80%",
                   position: "insideTopRight",
-                  fill: "#7A5907",
-                  fontSize: 10,
-                  fontFamily: "var(--font-ibm-plex-mono), monospace",
+                  fill: "var(--brand-gold)",
+                  fontSize: 10.5,
+                  fontFamily: "var(--font-jetbrains-mono), monospace",
                 }}
               />
               <Tooltip
-                formatter={(val) => [`${Number(val).toFixed(1)}%`, "Weighted Score"]}
+                formatter={(val) => [
+                  `${Number(val).toFixed(1)}%`,
+                  "Weighted Score",
+                ]}
                 contentStyle={{
-                  backgroundColor: "#F4F0E6",
-                  borderColor: "#CFC6B4",
+                  backgroundColor: "var(--chart-tooltip-bg)",
+                  borderColor: "var(--chart-tooltip-border)",
                   borderWidth: 1,
-                  borderRadius: "4px",
-                  boxShadow: "none",
-                  color: "#182230",
+                  borderRadius: "10px",
+                  boxShadow: "var(--shadow-elevated)",
+                  color: "var(--ink-primary)",
                   fontSize: "12px",
-                  fontFamily: "var(--font-ibm-plex-mono), monospace",
+                  fontFamily: "var(--font-jetbrains-mono), monospace",
                 }}
                 labelStyle={{
-                  color: "#0D213D",
+                  color: "var(--brand-sky)",
                   fontWeight: 600,
                   marginBottom: "2px",
                 }}
@@ -122,17 +141,26 @@ export function CycleTrendsCard({ trends, isLoading }: CycleTrendsCardProps) {
               <Area
                 type="monotone"
                 dataKey="weighted"
-                stroke="#0D213D"
-                strokeWidth={2}
-                fill="#3E6250"
-                fillOpacity={0.18}
-                dot={{ r: 4, fill: "#0D213D", stroke: "#F4F0E6", strokeWidth: 1.5 }}
-                activeDot={{ r: 5, fill: "#B8860B", stroke: "#0D213D", strokeWidth: 1.5 }}
+                stroke="var(--brand-sky)"
+                strokeWidth={2.2}
+                fill="url(#buTrendFill)"
+                dot={{
+                  r: 4.5,
+                  fill: "var(--brand-sky)",
+                  stroke: "var(--bg-canvas)",
+                  strokeWidth: 2,
+                }}
+                activeDot={{
+                  r: 6,
+                  fill: "var(--brand-gold)",
+                  stroke: "var(--bg-canvas)",
+                  strokeWidth: 2,
+                }}
               />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       </div>
-    </section>
+    </GlassCard>
   );
 }

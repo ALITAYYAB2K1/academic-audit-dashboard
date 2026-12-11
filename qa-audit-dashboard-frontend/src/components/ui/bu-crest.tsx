@@ -17,7 +17,7 @@ export function BuCrest({ size = 36, className }: BuCrestProps) {
       <div
         style={{ width: size, height: size }}
         className={cn(
-          "flex shrink-0 items-center justify-center rounded border border-[#B8860B]/60 bg-[#163156] text-[#EFE5C8]",
+          "flex shrink-0 items-center justify-center rounded-xl border border-[#E2AE36]/55 bg-[#163156] text-[#F7DF9C] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]",
           className
         )}
         aria-label="Bahria University Crest"
@@ -31,7 +31,7 @@ export function BuCrest({ size = 36, className }: BuCrestProps) {
     <div
       style={{ width: size, height: size }}
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded border border-[#B8860B]/40 bg-[#F4F0E6]/95 p-0.5",
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2AE36]/45 bg-[#FAF6EE]/95 p-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_6px_rgba(9,24,49,0.25)]",
         className
       )}
     >

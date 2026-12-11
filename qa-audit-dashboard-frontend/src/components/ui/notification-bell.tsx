@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
 import { ApiError, apiRequest } from "@/lib/api";
 import { cn, formatDateTime } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import {
   NotificationItem,
   NotificationsResponse,
@@ -40,10 +41,17 @@ export function NotificationBell() {
         setOpen(false);
       }
     }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
     if (open) {
       document.addEventListener("mousedown", handleOutsideClick);
+      document.addEventListener("keydown", handleEscape);
     }
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [open]);
 
   const markReadMutation = useMutation({
@@ -104,70 +112,70 @@ export function NotificationBell() {
 
   return (
     <div ref={containerRef} className="relative">
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="sm"
         onClick={() => setOpen((prev) => !prev)}
         aria-label="Open notifications"
-        className="relative inline-flex items-center gap-1.5 rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1.5 text-[12px] font-semibold text-[#182230] transition-colors hover:border-[#0D213D] hover:bg-[#EFE5C8]/60 cursor-pointer"
+        aria-expanded={open}
+        className="rounded-full px-3"
       >
-        <Bell className="h-4 w-4 text-[#0D213D]" />
+        <Bell className="h-3.5 w-3.5 text-[var(--brand-navy)] dark:text-[var(--brand-sky)]" />
         <span className="hidden sm:inline">Alerts</span>
         {unreadCount > 0 && (
-          <span className="inline-flex min-w-[18px] items-center justify-center rounded bg-[#A63232] px-1 py-0.5 font-mono text-[10px] font-semibold leading-none text-[#F4F0E6] tabular-nums">
+          <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--status-danger)] px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-[#FAF6EE] tabular-nums">
             {unreadCount}
           </span>
         )}
-      </button>
+      </Button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[360px] max-w-[92vw] rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
+        <div className="glass-elevated animate-modal-enter absolute right-0 top-full z-50 mt-2 w-[372px] max-w-[92vw] overflow-hidden rounded-2xl">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-[#CFC6B4] bg-[#E2DACB]/80 px-4 py-2.5">
+          <div className="flex items-center justify-between border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-4 py-3">
             <div>
-              <div className="font-serif text-[15px] font-semibold text-[#182230]">
+              <div className="font-serif text-[15px] font-semibold text-[var(--ink-primary)]">
                 Directorate Alerts
               </div>
-              <div className="font-mono text-[10px] text-[#4F5B6B] tabular-nums">
+              <div className="font-mono text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
                 {unreadCount} unread · {items.length} recent
               </div>
             </div>
             {unreadCount > 0 && (
-              <button
-                type="button"
-                disabled={markAllMutation.isPending}
+              <Button
+                variant="secondary"
+                size="xs"
+                loading={markAllMutation.isPending}
                 onClick={() => markAllMutation.mutate()}
-                className="inline-flex items-center gap-1 rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2 py-1 text-[11px] font-semibold text-[#0D213D] hover:border-[#0D213D] cursor-pointer"
               >
                 <CheckCheck className="h-3 w-3" />
                 Mark all read
-              </button>
+              </Button>
             )}
           </div>
 
           {/* SUPER_ADMIN Escalation Scan Trigger */}
           {isSuperAdmin && (
-            <div className="flex items-center justify-between border-b border-[#CFC6B4] bg-[#EFE5C8]/60 px-4 py-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#7A5907]">
-                <Flame className="h-3.5 w-3.5 text-[#A63232]" />
+            <div className="flex items-center justify-between border-b border-[var(--border-glass)] bg-[var(--brand-gold-soft)] px-4 py-2.5">
+              <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--ink-primary)]">
+                <Flame className="h-3.5 w-3.5 text-[var(--status-danger)]" />
                 CAP Escalation Engine
               </span>
-              <button
-                type="button"
-                disabled={escalationScanMutation.isPending}
+              <Button
+                variant="primary"
+                size="xs"
+                loading={escalationScanMutation.isPending}
                 onClick={() => escalationScanMutation.mutate()}
-                className="rounded bg-[#0D213D] px-2.5 py-1 text-[11px] font-semibold text-[#F4F0E6] hover:bg-[#163156] disabled:opacity-55 cursor-pointer"
               >
-                {escalationScanMutation.isPending
-                  ? "Scanning..."
-                  : "Run Escalation Scan"}
-              </button>
+                Run Escalation Scan
+              </Button>
             </div>
           )}
 
           {/* List */}
-          <div className="max-h-[340px] divide-y divide-[#CFC6B4] overflow-y-auto">
+          <div className="max-h-[340px] divide-y divide-[var(--border-glass)] overflow-y-auto">
             {items.length === 0 ? (
-              <div className="px-4 py-8 text-center text-[12px] text-[#4F5B6B]">
+              <div className="px-4 py-8 text-center text-[12px] text-[var(--ink-secondary)]">
                 No notifications recorded yet.
               </div>
             ) : (
@@ -181,31 +189,33 @@ export function NotificationBell() {
                     type="button"
                     onClick={() => handleNotificationClick(item)}
                     className={cn(
-                      "flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[#EFEAE0] cursor-pointer",
-                      !item.isRead && "bg-[#EFE5C8]/35",
-                      isUrgent && "border-l-[3px] border-l-[#A63232]"
+                      "flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[var(--glass-hover)] cursor-pointer",
+                      !item.isRead && "bg-[var(--brand-gold-soft)]/50",
+                      isUrgent && "border-l-[3px] border-l-[var(--status-danger)]"
                     )}
                   >
                     <div className="mt-0.5 shrink-0">
                       {isUrgent ? (
-                        <ShieldAlert className="h-4 w-4 text-[#A63232]" />
+                        <ShieldAlert className="h-4 w-4 text-[var(--status-danger)]" />
                       ) : (
                         <span
                           className={cn(
                             "mt-1 block h-2 w-2 rounded-full",
-                            item.isRead ? "bg-[#CFC6B4]" : "bg-[#B8860B]"
+                            item.isRead
+                              ? "bg-[var(--border-glass-strong)]"
+                              : "bg-[var(--brand-gold)]"
                           )}
                         />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12px] font-semibold leading-snug text-[#182230]">
+                      <div className="text-[12px] font-semibold leading-snug text-[var(--ink-primary)]">
                         {item.title}
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[#4F5B6B]">
+                      <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[var(--ink-secondary)]">
                         {item.message}
                       </p>
-                      <div className="mt-1 font-mono text-[10px] text-[#4F5B6B] tabular-nums">
+                      <div className="mt-1 font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
                         {formatDateTime(item.createdAt)}
                       </div>
                     </div>

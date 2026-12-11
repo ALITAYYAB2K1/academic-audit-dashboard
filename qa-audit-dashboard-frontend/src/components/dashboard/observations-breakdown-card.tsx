@@ -15,6 +15,7 @@ import {
   ObservationSeverity,
   ObservationStatus,
 } from "@/types/api";
+import { GlassCard } from "@/components/ui/glass-card";
 
 interface ObservationsBreakdownCardProps {
   summary: DashboardSummary | null | undefined;
@@ -27,14 +28,14 @@ export function ObservationsBreakdownCard({
 }: ObservationsBreakdownCardProps) {
   if (isLoading) {
     return (
-      <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6] p-5">
-        <div className="h-5 w-48 rounded parchment-skeleton" />
+      <GlassCard padded>
+        <div className="h-5 w-48 rounded-lg skeleton-parchment" />
         <div className="mt-4 space-y-3">
-          <div className="h-8 rounded parchment-skeleton" />
-          <div className="h-8 rounded parchment-skeleton" />
-          <div className="h-36 rounded parchment-skeleton" />
+          <div className="h-8 rounded-lg skeleton-parchment" />
+          <div className="h-8 rounded-lg skeleton-parchment" />
+          <div className="h-36 rounded-xl skeleton-parchment" />
         </div>
-      </section>
+      </GlassCard>
     );
   }
 
@@ -44,29 +45,30 @@ export function ObservationsBreakdownCard({
   const majorCount = bySeverity?.[ObservationSeverity.MAJOR_NC] ?? 0;
   const minorCount = bySeverity?.[ObservationSeverity.MINOR_NC] ?? 0;
   const ofiCount = bySeverity?.[ObservationSeverity.OFI] ?? 0;
-  const totalSeverity = Math.max(majorCount + minorCount + ofiCount, 1);
+  const totalCount = majorCount + minorCount + ofiCount;
+  const totalSeverity = Math.max(totalCount, 1);
 
   const severityRows = [
     {
       label: "Major NC",
       count: majorCount,
       pct: Math.round((majorCount / totalSeverity) * 100),
-      barColor: "#A63232",
-      textClass: "text-[#A63232]",
+      barColor: "var(--status-danger)",
+      textClass: "text-[var(--status-danger)]",
     },
     {
       label: "Minor NC",
       count: minorCount,
       pct: Math.round((minorCount / totalSeverity) * 100),
-      barColor: "#9A5B13",
-      textClass: "text-[#9A5B13]",
+      barColor: "var(--status-warn)",
+      textClass: "text-[var(--status-warn)]",
     },
     {
       label: "OFI",
       count: ofiCount,
       pct: Math.round((ofiCount / totalSeverity) * 100),
-      barColor: "#B8860B",
-      textClass: "text-[#7A5907]",
+      barColor: "var(--brand-gold)",
+      textClass: "text-[var(--brand-gold)]",
     },
   ];
 
@@ -74,32 +76,32 @@ export function ObservationsBreakdownCard({
     {
       name: "Open",
       count: byStatus?.[ObservationStatus.OPEN] ?? 0,
-      fill: "#9A5B13",
+      fill: "var(--status-warn)",
     },
     {
       name: "CAP Sent",
       count: byStatus?.[ObservationStatus.CAP_SUBMITTED] ?? 0,
-      fill: "#B8860B",
+      fill: "var(--brand-gold)",
     },
     {
       name: "Reopened",
       count: byStatus?.[ObservationStatus.REOPENED] ?? 0,
-      fill: "#A63232",
+      fill: "var(--status-danger)",
     },
     {
       name: "Closed",
       count: byStatus?.[ObservationStatus.VERIFIED_CLOSED] ?? 0,
-      fill: "#3E6250",
+      fill: "var(--status-ok)",
     },
   ];
 
   return (
-    <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-      <div className="border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-5 py-3.5">
-        <h2 className="font-serif text-[18px] font-semibold leading-snug text-[#182230]">
+    <GlassCard className="overflow-hidden animate-glass-enter">
+      <div className="border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-4">
+        <h2 className="font-serif text-[18px] font-semibold leading-snug text-[var(--ink-primary)]">
           Observations &amp; Workflow Pulse
         </h2>
-        <p className="mt-0.5 text-[12px] text-[#4F5B6B]">
+        <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
           Severity distribution and live CAP governance stage counts.
         </p>
       </div>
@@ -107,31 +109,31 @@ export function ObservationsBreakdownCard({
       <div className="space-y-5 p-5">
         {/* Proportional Severity Meters */}
         <div>
-          <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+          <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
             <span>By Severity</span>
-            <span className="font-mono tabular-nums">
-              {majorCount + minorCount + ofiCount} TOTAL
-            </span>
+            <span className="font-mono tabular-nums">{totalCount} TOTAL</span>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {severityRows.map((row) => (
               <div key={row.label}>
                 <div className="mb-1 flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-[#182230]">{row.label}</span>
+                  <span className="font-semibold text-[var(--ink-primary)]">
+                    {row.label}
+                  </span>
                   <span
-                    className={`font-mono text-[11.5px] font-medium tabular-nums ${row.textClass}`}
+                    className={`font-mono text-[11.5px] font-semibold tabular-nums ${row.textClass}`}
                   >
-                    {row.count} ({majorCount + minorCount + ofiCount > 0 ? row.pct : 0}%)
+                    {row.count} ({totalCount > 0 ? row.pct : 0}%)
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded bg-[#E2DACB]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--glass-recessed)]">
                   <div
                     style={{
-                      width: `${majorCount + minorCount + ofiCount > 0 ? row.pct : 0}%`,
+                      width: `${totalCount > 0 ? row.pct : 0}%`,
                       backgroundColor: row.barColor,
                     }}
-                    className="h-full transition-all duration-200"
+                    className="h-full rounded-full transition-all duration-200"
                   />
                 </div>
               </div>
@@ -140,13 +142,13 @@ export function ObservationsBreakdownCard({
         </div>
 
         {/* Recharts Horizontal Workflow Stage Breakdown */}
-        <div className="border-t border-[#CFC6B4] pt-4">
-          <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+        <div className="border-t border-[var(--border-glass)] pt-4">
+          <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
             <span>Workflow Stage Distribution</span>
             <span className="font-mono text-[10px]">LIVE COUNTS</span>
           </div>
 
-          <div className="h-[164px] w-full">
+          <div className="h-[168px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={statusChartData}
@@ -158,19 +160,19 @@ export function ObservationsBreakdownCard({
                   type="number"
                   allowDecimals={false}
                   tick={{
-                    fill: "#4F5B6B",
+                    fill: "var(--chart-axis)",
                     fontSize: 11,
-                    fontFamily: "var(--font-ibm-plex-mono), monospace",
+                    fontFamily: "var(--font-jetbrains-mono), monospace",
                   }}
-                  axisLine={{ stroke: "#CFC6B4" }}
+                  axisLine={{ stroke: "var(--chart-grid)" }}
                   tickLine={false}
                 />
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={72}
+                  width={74}
                   tick={{
-                    fill: "#182230",
+                    fill: "var(--ink-primary)",
                     fontSize: 11.5,
                     fontFamily: "var(--font-plus-jakarta-sans), sans-serif",
                   }}
@@ -178,24 +180,24 @@ export function ObservationsBreakdownCard({
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: "#E2DACB", opacity: 0.45 }}
+                  cursor={{ fill: "var(--glass-hover)", opacity: 0.6 }}
                   contentStyle={{
-                    backgroundColor: "#F4F0E6",
-                    borderColor: "#CFC6B4",
+                    backgroundColor: "var(--chart-tooltip-bg)",
+                    borderColor: "var(--chart-tooltip-border)",
                     borderWidth: 1,
-                    borderRadius: "4px",
-                    boxShadow: "none",
-                    color: "#182230",
+                    borderRadius: "10px",
+                    boxShadow: "var(--shadow-elevated)",
+                    color: "var(--ink-primary)",
                     fontSize: "12px",
-                    fontFamily: "var(--font-ibm-plex-mono), monospace",
+                    fontFamily: "var(--font-jetbrains-mono), monospace",
                   }}
                   labelStyle={{
-                    color: "#0D213D",
+                    color: "var(--brand-sky)",
                     fontWeight: 600,
                     marginBottom: "2px",
                   }}
                 />
-                <Bar dataKey="count" radius={[0, 3, 3, 0]}>
+                <Bar dataKey="count" radius={[0, 6, 6, 0]}>
                   {statusChartData.map((entry) => (
                     <Cell key={entry.name} fill={entry.fill} />
                   ))}
@@ -205,6 +207,6 @@ export function ObservationsBreakdownCard({
           </div>
         </div>
       </div>
-    </section>
+    </GlassCard>
   );
 }

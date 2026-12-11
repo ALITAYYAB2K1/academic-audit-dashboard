@@ -2,47 +2,58 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, KeyRound, Lock, Mail } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  KeyRound,
+  Lock,
+  Mail,
+  Moon,
+  Sun,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
+import { useTheme } from "@/context/theme-context";
 import { ApiError } from "@/lib/api";
 import { BuCrest } from "@/components/ui/bu-crest";
+import { Button } from "@/components/ui/button";
+import { GlassCard } from "@/components/ui/glass-card";
 
 const LIFECYCLE_STEPS = [
   {
     step: "01",
-    title: "Cycle Planning & Scope",
-    desc: "Configure academic term, HEC criteria & auditor assignments",
+    title: "Cycle Planning & Templates",
+    desc: "Clone NCEAC / NBEAC / PEC / HEC checklists with weighted criteria",
   },
   {
     step: "02",
-    title: "Evidence Submission",
-    desc: "Department focal persons upload verifiable academic artifacts",
+    title: "Versioned Evidence Vault",
+    desc: "Program-tagged v1/v2 artifacts with Auditor accept/revise review",
   },
   {
     step: "03",
-    title: "Criterion Rating",
-    desc: "Auditors evaluate compliance against institutional benchmarks",
+    title: "Self-Assessment vs. Audit",
+    desc: "Side-by-side readiness gap calculation against the 80% HEC target",
   },
   {
     step: "04",
     title: "Findings & NC Logging",
-    desc: "Classify Major NC, Minor NC, and Opportunities for Improvement",
+    desc: "Classify Major NC, Minor NC, and OFIs with cycle carry-forward",
   },
   {
     step: "05",
-    title: "CAP Submission",
-    desc: "Root-cause analysis, corrective action & target closure dates",
+    title: "CAP & Remediation Proof",
+    desc: "Root-cause analysis, target dates & mandatory Major NC proof files",
   },
   {
     step: "06",
-    title: "Auditor Verification",
-    desc: "Independent effectiveness check with remarks-gated reopen loop",
+    title: "Auditor Verification Gate",
+    desc: "Independent effectiveness review with remarks-gated reopen loop",
   },
   {
     step: "07",
-    title: "Verified Closure & HEC Pack",
-    desc: "Executive PDF summary & RFC-4180 CSV governance ledger",
+    title: "Verifiable PDF & ZIP Dossier",
+    desc: "SHA-256 signed executive report & streaming departmental ZIP archive",
   },
 ];
 
@@ -52,28 +63,32 @@ const DEMO_ACCOUNTS = [
     code: "SUPER_ADMIN",
     scope: "All 14 Campuses · Head Office",
     email: "rector@bu-qa.edu.pk",
-    badgeClass: "bg-[#0D213D] text-[#F4F0E6] border-[#163156]",
+    badgeStyle:
+      "bg-[var(--brand-sky-soft)] text-[var(--brand-navy)] dark:text-[var(--brand-sky)] border-[color-mix(in_srgb,var(--brand-sky)_35%,transparent)]",
   },
   {
     role: "E-8 Campus Admin",
     code: "CAMPUS_ADMIN",
     scope: "Manages E-8 Depts, Degrees & Staff",
     email: "admin.isbe8@bu-qa.edu.pk",
-    badgeClass: "bg-[#163156] text-[#EFE5C8] border-[#B8860B]/50",
+    badgeStyle:
+      "bg-[var(--brand-gold-soft)] text-[var(--brand-gold)] border-[color-mix(in_srgb,var(--brand-gold)_38%,transparent)]",
   },
   {
     role: "Internal Auditor",
     code: "AUDITOR",
-    scope: "Rates Criteria & Verifies CAPs",
+    scope: "Rates Criteria, Reviews Evidence & CAPs",
     email: "auditor@bu-qa.edu.pk",
-    badgeClass: "bg-[#EFE5C8] text-[#7A5907] border-[#B8860B]/40",
+    badgeStyle:
+      "bg-[var(--status-warn-soft)] text-[var(--status-warn)] border-[color-mix(in_srgb,var(--status-warn)_35%,transparent)]",
   },
   {
     role: "CS Dept. Focal",
     code: "DEPT_FOCAL",
-    scope: "Uploads Evidence & CAPs (ISB-E8)",
+    scope: "Self-Assesses, Uploads Evidence & CAPs",
     email: "focal.cs@bu-qa.edu.pk",
-    badgeClass: "bg-[#DCE8E0] text-[#284436] border-[#3E6250]/35",
+    badgeStyle:
+      "bg-[var(--status-ok-soft)] text-[var(--status-ok)] border-[color-mix(in_srgb,var(--status-ok)_35%,transparent)]",
   },
 ];
 
@@ -82,6 +97,7 @@ const DEMO_PASSWORD = "Password123!";
 export default function LoginPage() {
   const router = useRouter();
   const { login, isAuthenticated, isLoading } = useAuth();
+  const { theme, toggleTheme } = useTheme();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -132,44 +148,51 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen grid-cols-1 bg-[#E8E2D5] lg:grid-cols-[45%_55%]">
-      {/* Left Institutional Ink Navy Panel (45%) */}
-      <section className="navy-blueprint-grid relative flex flex-col justify-between border-b border-[#163156] bg-[#0D213D] px-7 py-8 text-[#F4F0E6] lg:border-b-0 lg:border-r lg:px-10 lg:py-10">
-        <div>
+    <main className="grid min-h-screen grid-cols-1 lg:grid-cols-[45%_55%]">
+      {/* Left Maritime Glass Blueprint Panel (45%) */}
+      <section
+        className="bg-blueprint-grid relative flex flex-col justify-between overflow-hidden px-7 py-8 text-[#F4EFE4] lg:px-10 lg:py-10"
+        style={{
+          background:
+            "radial-gradient(ellipse 80% 60% at 85% 12%, rgba(46, 107, 181, 0.24) 0%, transparent 62%), linear-gradient(160deg, #10274D 0%, #091831 100%)",
+          borderRight: "1px solid rgba(255,255,255,0.09)",
+        }}
+      >
+        <div className="relative z-10">
           {/* Crest & Institutional Identity */}
           <div className="flex items-center gap-3.5">
             <BuCrest size={48} />
             <div>
-              <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#D4A017]">
-                Bahria University · Islamabad E-8
+              <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#E2AE36]">
+                Bahria University · 14 Campuses
               </div>
-              <div className="mt-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#EFE5C8]/90">
+              <div className="mt-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#F4EFE4]/85">
                 Quality Assurance Directorate
               </div>
             </div>
           </div>
 
-          <div className="mt-7 border-l-2 border-[#B8860B] pl-4">
-            <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#EFE5C8]/75">
+          <div className="mt-7 border-l-2 border-[#E2AE36] pl-4">
+            <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#F4EFE4]/70">
               Module 01 · Institutional Governance
             </div>
-            <h1 className="mt-1.5 font-serif text-[30px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#F4F0E6] xl:text-[34px]">
+            <h1 className="mt-1.5 font-serif text-[30px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#FAF6EE] xl:text-[35px]">
               Academic Mock Audit Portal
             </h1>
-            <p className="mt-2.5 max-w-md text-[13px] leading-relaxed text-[#F4F0E6]/75">
-              End-to-end compliance ledger for HEC mock audit readiness,
-              evidence verification, non-conformity tracking, and corrective
-              action closure.
+            <p className="mt-2.5 max-w-md text-[13px] leading-relaxed text-[#D7E2F1]/80">
+              Multi-campus compliance ledger for HEC, NCEAC, NBEAC & PEC mock
+              audit readiness, versioned evidence review, and proof-backed CAP
+              closure.
             </p>
           </div>
 
-          {/* Vertical 7-Node Architectural Lifecycle Flowchart */}
+          {/* Vertical 7-Node SVG Lifecycle Flowchart */}
           <div className="mt-8">
-            <div className="mb-3.5 flex items-center justify-between border-b border-[#F4F0E6]/12 pb-2">
-              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] text-[#D4A017]">
+            <div className="mb-3.5 flex items-center justify-between border-b border-white/12 pb-2">
+              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#E2AE36]">
                 7-Stage Audit Lifecycle
               </span>
-              <span className="font-mono text-[10.5px] text-[#F4F0E6]/50 tabular-nums">
+              <span className="font-mono text-[10.5px] text-[#F4EFE4]/60 tabular-nums">
                 HEC · 80.0% TARGET
               </span>
             </div>
@@ -180,21 +203,29 @@ export default function LoginPage() {
                   key={item.step}
                   className="relative flex items-start gap-3.5 pb-3.5 last:pb-0"
                 >
-                  {/* Vertical SVG Connector Line */}
                   {idx < LIFECYCLE_STEPS.length - 1 && (
-                    <span
-                      className="absolute left-[13px] top-[24px] h-[calc(100%-16px)] w-[1.5px] bg-[#B8860B]/45"
+                    <svg
+                      className="pointer-events-none absolute left-[13px] top-[28px] h-[calc(100%-22px)] w-[2px]"
                       aria-hidden="true"
-                    />
+                    >
+                      <line
+                        x1="1"
+                        y1="0"
+                        x2="1"
+                        y2="100%"
+                        stroke="rgba(226, 174, 54, 0.45)"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
                   )}
-                  <span className="relative z-10 flex h-[27px] w-[27px] shrink-0 items-center justify-center rounded border border-[#B8860B]/65 bg-[#163156] font-mono text-[10.5px] font-medium text-[#EFE5C8] tabular-nums">
+                  <span className="relative z-10 flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-lg border border-[#E2AE36]/50 bg-white/[0.08] font-mono text-[10.5px] font-semibold text-[#F7DF9C] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] tabular-nums">
                     {item.step}
                   </span>
                   <div className="min-w-0 pt-0.5">
-                    <div className="text-[12.5px] font-semibold leading-tight text-[#F4F0E6]">
+                    <div className="text-[12.5px] font-semibold leading-tight text-[#FAF6EE]">
                       {item.title}
                     </div>
-                    <div className="mt-0.5 text-[11.5px] leading-snug text-[#F4F0E6]/65">
+                    <div className="mt-0.5 text-[11.5px] leading-snug text-[#C9D6E8]/75">
                       {item.desc}
                     </div>
                   </div>
@@ -205,28 +236,50 @@ export default function LoginPage() {
         </div>
 
         {/* Footer Rule */}
-        <div className="mt-8 flex items-center justify-between border-t border-[#F4F0E6]/12 pt-4 font-mono text-[10.5px] text-[#F4F0E6]/55">
+        <div className="relative z-10 mt-8 flex items-center justify-between border-t border-white/12 pt-4 font-mono text-[10.5px] text-[#F4EFE4]/55">
           <span>BU-QAD · ISO / HEC ALIGNED</span>
-          <span>PORTAL v1.0</span>
+          <span>PORTAL v2.0</span>
         </div>
       </section>
 
-      {/* Right Warm Parchment Sign-In Canvas (55%) */}
-      <section className="flex flex-col items-center justify-center px-5 py-10 sm:px-10 lg:px-14">
-        <div className="w-full max-w-[490px]">
-          {/* Matte Ivory Sign-In Card */}
-          <div className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-            <div className="border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-6 py-4">
+      {/* Right Frosted Sign-In Canvas (55%) */}
+      <section className="relative flex flex-col items-center justify-center px-5 py-10 sm:px-10 lg:px-14">
+        {/* Top-right Theme Toggle */}
+        <div className="absolute right-5 top-5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={toggleTheme}
+            className="rounded-full px-3"
+          >
+            {theme === "dark" ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[var(--brand-gold)]" />
+                Light
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[var(--brand-navy)]" />
+                Dark
+              </>
+            )}
+          </Button>
+        </div>
+
+        <div className="w-full max-w-[500px] animate-glass-enter">
+          {/* Frosted Glass Sign-In Card */}
+          <GlassCard variant="elevated" className="overflow-hidden">
+            <div className="border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-6 py-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-serif text-[22px] font-semibold leading-tight text-[#182230]">
+                  <h2 className="font-serif text-[22px] font-semibold leading-tight text-[var(--ink-primary)]">
                     Directorate Sign In
                   </h2>
-                  <p className="mt-1 text-[12.5px] text-[#4F5B6B]">
+                  <p className="mt-1 text-[12.5px] text-[var(--ink-secondary)]">
                     Authenticate with your Bahria University QA credentials.
                   </p>
                 </div>
-                <span className="rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2 py-1 font-mono text-[10.5px] font-medium text-[#4F5B6B]">
+                <span className="rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-elevated)] px-2.5 py-1 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
                   JWT AUTH
                 </span>
               </div>
@@ -236,7 +289,7 @@ export default function LoginPage() {
               {errorMsg && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded border border-[#A63232]/45 bg-[#F0DADA] px-3.5 py-2.5 text-[12.5px] text-[#8B2626]"
+                  className="flex items-start gap-2.5 rounded-xl border border-[color-mix(in_srgb,var(--status-danger)_40%,transparent)] bg-[var(--status-danger-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--status-danger)]"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{errorMsg}</span>
@@ -246,12 +299,12 @@ export default function LoginPage() {
               <div>
                 <label
                   htmlFor="login-email"
-                  className="mb-1.5 block text-[12px] font-semibold text-[#182230]"
+                  className="mb-1.5 block text-[12px] font-semibold text-[var(--ink-primary)]"
                 >
                   Institutional Email
                 </label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4F5B6B]" />
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
                   <input
                     id="login-email"
                     type="email"
@@ -260,7 +313,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@bu-qa.edu.pk"
-                    className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] py-2.5 pl-9 pr-3 text-[13.5px] text-[#182230] placeholder:text-[#4F5B6B]/65 transition-colors duration-150 focus:border-[#0D213D] focus:outline-none"
+                    className="tactile-input w-full py-2.5 pl-9 pr-3 text-[13.5px]"
                   />
                 </div>
               </div>
@@ -268,12 +321,12 @@ export default function LoginPage() {
               <div>
                 <label
                   htmlFor="login-password"
-                  className="mb-1.5 block text-[12px] font-semibold text-[#182230]"
+                  className="mb-1.5 block text-[12px] font-semibold text-[var(--ink-primary)]"
                 >
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4F5B6B]" />
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
                   <input
                     id="login-password"
                     type="password"
@@ -282,32 +335,35 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] py-2.5 pl-9 pr-3 text-[13.5px] text-[#182230] placeholder:text-[#4F5B6B]/65 transition-colors duration-150 focus:border-[#0D213D] focus:outline-none"
+                    className="tactile-input w-full py-2.5 pl-9 pr-3 text-[13.5px]"
                   />
                 </div>
               </div>
 
-              <button
+              <Button
                 type="submit"
+                variant="primary"
+                size="lg"
+                loading={submitting && !activeDemoEmail}
                 disabled={submitting}
-                className="flex w-full items-center justify-center gap-2 rounded bg-[#0D213D] px-4 py-2.5 text-[13.5px] font-semibold text-[#F4F0E6] transition-colors duration-150 hover:bg-[#163156] disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
+                className="w-full"
               >
                 {submitting && !activeDemoEmail
                   ? "Authenticating..."
                   : "Sign In to Audit Portal"}
                 <ArrowRight className="h-4 w-4" />
-              </button>
+              </Button>
             </form>
-          </div>
+          </GlassCard>
 
           {/* 2x2 One-Click Demo Role Cards */}
-          <div className="mt-5 rounded-md border border-[#CFC6B4] bg-[#F4F0E6] p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-[#CFC6B4] pb-2">
-              <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
-                <KeyRound className="h-3.5 w-3.5 text-[#B8860B]" />
+          <GlassCard className="mt-5 p-4">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border-glass)] pb-2.5">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                <KeyRound className="h-3.5 w-3.5 text-[var(--brand-gold)]" />
                 One-Click Role Access
               </div>
-              <span className="font-mono text-[10.5px] text-[#4F5B6B]">
+              <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">
                 Pass: Password123!
               </span>
             </div>
@@ -321,29 +377,29 @@ export default function LoginPage() {
                     type="button"
                     disabled={submitting}
                     onClick={() => handleDemoSignIn(acct.email)}
-                    className="group flex flex-col items-start rounded border border-[#CFC6B4] bg-[#EFEAE0]/75 p-3 text-left transition-colors duration-150 hover:border-[#0D213D] hover:bg-[#EFE5C8]/45 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                    className="group flex flex-col items-start rounded-xl border border-[var(--border-glass)] bg-[var(--glass-elevated)] p-3 text-left shadow-[var(--shadow-card)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--brand-sky)] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     <div className="flex w-full items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-semibold text-[#182230] group-hover:text-[#0D213D]">
+                      <span className="text-[12.5px] font-semibold text-[var(--ink-primary)]">
                         {isBusy ? "Signing in..." : acct.role}
                       </span>
                       <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium ${acct.badgeClass}`}
+                        className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold ${acct.badgeStyle}`}
                       >
                         {acct.code}
                       </span>
                     </div>
-                    <span className="mt-1 font-mono text-[11px] text-[#4F5B6B]">
+                    <span className="mt-1 font-mono text-[11px] text-[var(--ink-secondary)]">
                       {acct.email}
                     </span>
-                    <span className="mt-1 text-[11px] text-[#4F5B6B]/85">
+                    <span className="mt-1 text-[11px] text-[var(--ink-muted)]">
                       {acct.scope}
                     </span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </GlassCard>
         </div>
       </section>
     </main>

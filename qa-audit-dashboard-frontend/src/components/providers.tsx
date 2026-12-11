@@ -4,6 +4,37 @@ import React, { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/context/auth-context";
+import { ThemeProvider, useTheme } from "@/context/theme-context";
+
+function ThemedToaster() {
+  const { theme } = useTheme();
+  return (
+    <Toaster
+      position="bottom-right"
+      theme={theme}
+      toastOptions={{
+        style: {
+          background: "var(--glass-elevated)",
+          color: "var(--ink-primary)",
+          border: "1px solid var(--border-glass-strong)",
+          borderRadius: "12px",
+          backdropFilter: "blur(18px) saturate(140%)",
+          boxShadow: "var(--shadow-elevated)",
+          fontFamily: "var(--font-plus-jakarta-sans), sans-serif",
+          fontSize: "13px",
+        },
+        classNames: {
+          success:
+            "!border-[var(--status-ok)] !bg-[var(--glass-elevated)] !text-[var(--ink-primary)]",
+          error:
+            "!border-[var(--status-danger)] !bg-[var(--glass-elevated)] !text-[var(--ink-primary)]",
+          warning:
+            "!border-[var(--status-warn)] !bg-[var(--glass-elevated)] !text-[var(--ink-primary)]",
+        },
+      }}
+    />
+  );
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -20,29 +51,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        {children}
-        <Toaster
-          position="bottom-right"
-          toastOptions={{
-            style: {
-              background: "#F4F0E6",
-              color: "#182230",
-              border: "1px solid #CFC6B4",
-              borderRadius: "6px",
-              boxShadow: "none",
-              fontFamily: "var(--font-plus-jakarta-sans), sans-serif",
-              fontSize: "13px",
-            },
-            classNames: {
-              success: "!border-[#3E6250] !bg-[#DCE8E0] !text-[#182230]",
-              error: "!border-[#A63232] !bg-[#F0DADA] !text-[#182230]",
-              warning: "!border-[#9A5B13] !bg-[#F3E6CC] !text-[#182230]",
-            },
-          }}
-        />
-      </AuthProvider>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          {children}
+          <ThemedToaster />
+        </AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

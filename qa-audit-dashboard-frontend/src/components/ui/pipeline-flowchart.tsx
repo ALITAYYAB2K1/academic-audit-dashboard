@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DashboardSummary, ObservationStatus } from "@/types/api";
+import { GlassCard } from "@/components/ui/glass-card";
 
 interface PipelineFlowchartProps {
   summary: DashboardSummary | null | undefined;
@@ -21,7 +22,19 @@ interface PipelineNode {
   alertTag?: string;
 }
 
-function ConnectorArrow({ isAlert }: { isAlert?: boolean }) {
+function ConnectorArrow({
+  isAlert,
+  isComplete,
+}: {
+  isAlert?: boolean;
+  isComplete?: boolean;
+}) {
+  const strokeColor = isAlert
+    ? "var(--status-danger)"
+    : isComplete
+    ? "var(--status-ok)"
+    : "var(--border-glass-strong)";
+
   return (
     <div
       className="flex shrink-0 items-center justify-center px-1"
@@ -29,22 +42,23 @@ function ConnectorArrow({ isAlert }: { isAlert?: boolean }) {
     >
       <svg
         width="26"
-        height="14"
-        viewBox="0 0 26 14"
+        height="16"
+        viewBox="0 0 26 16"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <line
-          x1="0"
-          y1="7"
-          x2="20"
-          y2="7"
-          stroke={isAlert ? "#A63232" : "#B5AA95"}
-          strokeWidth="1.5"
+        <path
+          d="M1 8H20"
+          stroke={strokeColor}
+          strokeWidth="1.6"
+          strokeLinecap="round"
         />
         <path
-          d="M18 3L24.5 7L18 11V3Z"
-          fill={isAlert ? "#A63232" : "#B5AA95"}
+          d="M17.5 3.75L24 8L17.5 12.25"
+          stroke={strokeColor}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
       </svg>
     </div>
@@ -57,20 +71,20 @@ export function PipelineFlowchart({
 }: PipelineFlowchartProps) {
   if (isLoading) {
     return (
-      <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6] p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="h-4 w-56 rounded parchment-skeleton" />
-          <div className="h-4 w-32 rounded parchment-skeleton" />
+      <GlassCard padded>
+        <div className="mb-4 flex items-center justify-between">
+          <div className="h-4 w-56 rounded-lg skeleton-parchment" />
+          <div className="h-4 w-36 rounded-lg skeleton-parchment" />
         </div>
         <div className="grid grid-cols-7 gap-3">
           {Array.from({ length: 7 }).map((_, i) => (
             <div
               key={i}
-              className="h-[88px] rounded border border-[#CFC6B4] parchment-skeleton"
+              className="h-[96px] rounded-xl border border-[var(--border-glass)] skeleton-parchment"
             />
           ))}
         </div>
-      </section>
+      </GlassCard>
     );
   }
 
@@ -116,7 +130,7 @@ export function PipelineFlowchart({
       step: "03",
       label: "Rating",
       metric: `${totalRated}/${totalCriteriaSlots}`,
-      sublabel: `${(summary?.kpis.overallCompliancePercent ?? 0).toFixed(1)}% Score`,
+      sublabel: `${(summary?.kpis.weightedCompliancePercent ?? summary?.kpis.overallCompliancePercent ?? 0).toFixed(1)}% Weighted`,
       href: auditHref,
       state:
         totalCriteriaSlots > 0 && totalRated === totalCriteriaSlots
@@ -137,9 +151,18 @@ export function PipelineFlowchart({
       step: "05",
       label: "CAP Action",
       metric: `${capActionCount} Pending`,
-      sublabel: reopenedCount > 0 ? `${reopenedCount} Reopened` : "Focal Response",
-      href: overdueCount > 0 ? "/observations?overdueOnly=true" : "/observations?status=OPEN",
-      state: overdueCount > 0 ? "bottleneck" : capActionCount > 0 ? "active" : "default",
+      sublabel:
+        reopenedCount > 0 ? `${reopenedCount} Reopened` : "Focal Response",
+      href:
+        overdueCount > 0
+          ? "/observations?overdueOnly=true"
+          : "/observations?status=OPEN",
+      state:
+        overdueCount > 0
+          ? "bottleneck"
+          : capActionCount > 0
+          ? "active"
+          : "default",
       alertTag: overdueCount > 0 ? `${overdueCount} OVERDUE` : undefined,
     },
     {
@@ -159,52 +182,47 @@ export function PipelineFlowchart({
           ? `${Math.round((closedCount / totalObs) * 100)}% Resolved`
           : "HEC Ready",
       href: "/observations?status=VERIFIED_CLOSED",
-      state:
-        totalObs > 0 && closedCount === totalObs
-          ? "complete"
-          : closedCount > 0
-          ? "complete"
-          : "default",
+      state: closedCount > 0 ? "complete" : "default",
     },
   ];
 
   return (
-    <section
+    <GlassCard
       aria-label="7-Stage Academic Mock Audit Lifecycle Pipeline"
-      className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]"
+      className="overflow-hidden animate-glass-enter"
     >
       {/* Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CFC6B4] bg-[#E2DACB]/65 px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[#4F5B6B]">
-            Audit Lifecycle Pipeline
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--ink-secondary)]">
+            7-Stage Audit Lifecycle Pipeline
           </span>
-          <span className="text-[#CFC6B4]">|</span>
-          <span className="text-[12px] font-medium text-[#182230]">
+          <span className="text-[var(--border-glass-strong)]">·</span>
+          <span className="text-[12.5px] font-semibold text-[var(--ink-primary)]">
             {summary?.cycle
               ? `${summary.cycle.title} (${summary.cycle.academicTerm})`
               : "No active audit cycle selected"}
           </span>
         </div>
-        <div className="flex items-center gap-3 text-[11px] text-[#4F5B6B]">
+        <div className="flex items-center gap-4 text-[11px] font-medium text-[var(--ink-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#3E6250]" />
+            <span className="h-2 w-2 rounded-full bg-[var(--status-ok)]" />
             Completed
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#B8860B]" />
+            <span className="h-2 w-2 rounded-full bg-[var(--brand-gold)]" />
             In Progress
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#A63232]" />
+            <span className="h-2 w-2 rounded-full bg-[var(--status-danger)]" />
             Bottleneck
           </span>
         </div>
       </div>
 
       {/* Horizontal Flowchart Canvas */}
-      <div className="overflow-x-auto px-4 py-4">
-        <div className="flex min-w-[920px] items-stretch">
+      <div className="overflow-x-auto px-5 py-4">
+        <div className="flex min-w-[940px] items-stretch">
           {nodes.map((node, index) => {
             const isBottleneck = node.state === "bottleneck";
             const isComplete = node.state === "complete";
@@ -215,75 +233,79 @@ export function PipelineFlowchart({
                 <Link
                   href={node.href}
                   className={cn(
-                    "group flex min-w-0 flex-1 flex-col justify-between rounded transition-colors duration-150",
+                    "group flex min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5",
                     isBottleneck
-                      ? "border-[1.5px] border-[#A63232] bg-[#F4F0E6] hover:bg-[#F0DADA]/40"
+                      ? "border-[color-mix(in_srgb,var(--status-danger)_55%,transparent)] bg-[var(--glass-elevated)] shadow-[var(--shadow-card)]"
                       : isActive
-                      ? "border border-[#B8860B]/70 bg-[#EFE5C8]/45 hover:border-[#B8860B] hover:bg-[#EFE5C8]/75"
+                      ? "border-[color-mix(in_srgb,var(--brand-gold)_45%,transparent)] bg-[var(--glass-elevated)] shadow-[var(--shadow-card)]"
                       : isComplete
-                      ? "border border-[#3E6250]/45 bg-[#F4F0E6] hover:border-[#3E6250]"
-                      : "border border-[#CFC6B4] bg-[#EFEAE0]/70 hover:border-[#B5AA95] hover:bg-[#F4F0E6]"
+                      ? "border-[color-mix(in_srgb,var(--status-ok)_35%,transparent)] bg-[var(--glass-elevated)] shadow-[var(--shadow-card)]"
+                      : "border-[var(--border-glass)] bg-[var(--glass-recessed)] hover:bg-[var(--glass-elevated)]"
                   )}
                 >
                   {/* Top Micro-Header */}
                   <div
                     className={cn(
-                      "flex items-center justify-between border-b px-2.5 py-1.5",
+                      "flex items-center justify-between border-b px-3 py-1.5",
                       isBottleneck
-                        ? "border-[#A63232]/30 bg-[#F0DADA]"
+                        ? "border-[color-mix(in_srgb,var(--status-danger)_28%,transparent)] bg-[var(--status-danger-soft)]"
                         : isActive
-                        ? "border-[#B8860B]/25 bg-[#EFE5C8]/80"
+                        ? "border-[color-mix(in_srgb,var(--brand-gold)_25%,transparent)] bg-[var(--brand-gold-soft)]"
                         : isComplete
-                        ? "border-[#3E6250]/20 bg-[#DCE8E0]/60"
-                        : "border-[#CFC6B4] bg-[#E2DACB]/50"
+                        ? "border-[color-mix(in_srgb,var(--status-ok)_22%,transparent)] bg-[var(--status-ok-soft)]"
+                        : "border-[var(--border-glass)] bg-[var(--glass-recessed)]"
                     )}
                   >
                     <span
                       className={cn(
-                        "font-mono text-[10.5px] font-medium tabular-nums",
+                        "font-mono text-[10.5px] font-semibold tabular-nums",
                         isBottleneck
-                          ? "text-[#8B2626]"
+                          ? "text-[var(--status-danger)]"
                           : isActive
-                          ? "text-[#7A5907]"
+                          ? "text-[var(--brand-gold)]"
                           : isComplete
-                          ? "text-[#284436]"
-                          : "text-[#4F5B6B]"
+                          ? "text-[var(--status-ok)]"
+                          : "text-[var(--ink-secondary)]"
                       )}
                     >
                       {node.step}
                     </span>
 
                     {node.alertTag ? (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-[9.5px] font-semibold tracking-[0.03em] text-[#A63232] tabular-nums">
+                      <span className="inline-flex items-center gap-0.5 font-mono text-[9.5px] font-semibold tracking-[0.03em] text-[var(--status-danger)] tabular-nums">
                         <AlertCircle className="h-2.5 w-2.5" />
                         {node.alertTag}
                       </span>
                     ) : isComplete ? (
-                      <CheckCircle2 className="h-3 w-3 text-[#3E6250]" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-ok)]" />
                     ) : (
                       <span
                         className={cn(
                           "h-1.5 w-1.5 rounded-full",
-                          isActive ? "bg-[#B8860B]" : "bg-[#B5AA95]"
+                          isActive
+                            ? "bg-[var(--brand-gold)]"
+                            : "bg-[var(--border-glass-strong)]"
                         )}
                       />
                     )}
                   </div>
 
                   {/* Body */}
-                  <div className="px-2.5 py-2.5">
-                    <div className="text-[12px] font-semibold text-[#182230] group-hover:text-[#0D213D]">
+                  <div className="px-3 py-3">
+                    <div className="text-[12.5px] font-semibold text-[var(--ink-primary)]">
                       {node.label}
                     </div>
                     <div
                       className={cn(
-                        "mt-1 font-mono text-[13px] font-medium tabular-nums",
-                        isBottleneck ? "text-[#A63232]" : "text-[#0D213D]"
+                        "mt-1 font-mono text-[13.5px] font-semibold tabular-nums",
+                        isBottleneck
+                          ? "text-[var(--status-danger)]"
+                          : "text-[var(--brand-navy)] dark:text-[var(--brand-sky)]"
                       )}
                     >
                       {node.metric}
                     </div>
-                    <div className="mt-0.5 truncate text-[10.5px] text-[#4F5B6B]">
+                    <div className="mt-0.5 truncate text-[10.5px] text-[var(--ink-secondary)]">
                       {node.sublabel}
                     </div>
                   </div>
@@ -292,6 +314,7 @@ export function PipelineFlowchart({
                 {index < nodes.length - 1 && (
                   <ConnectorArrow
                     isAlert={nodes[index + 1]?.state === "bottleneck"}
+                    isComplete={isComplete}
                   />
                 )}
               </React.Fragment>
@@ -299,6 +322,6 @@ export function PipelineFlowchart({
           })}
         </div>
       </div>
-    </section>
+    </GlassCard>
   );
 }

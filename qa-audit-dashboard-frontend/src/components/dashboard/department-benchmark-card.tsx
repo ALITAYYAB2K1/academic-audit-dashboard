@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { ApiError, apiDownloadBlob } from "@/lib/api";
 import { cn, formatPercent } from "@/lib/utils";
 import type { DashboardDepartmentCompliance } from "@/types/api";
+import { GlassCard } from "@/components/ui/glass-card";
+import { Button } from "@/components/ui/button";
 import { OverdueBadge } from "@/components/ui/status-badge";
 
 interface DepartmentBenchmarkCardProps {
@@ -16,15 +18,15 @@ interface DepartmentBenchmarkCardProps {
 }
 
 function getBarColor(pct: number): string {
-  if (pct >= 80) return "bg-[#3E6250]";
-  if (pct >= 65) return "bg-[#0D213D]";
-  return "bg-[#9A5B13]";
+  if (pct >= 80) return "bg-[var(--status-ok)]";
+  if (pct >= 65) return "bg-[var(--brand-sky)]";
+  return "bg-[var(--status-warn)]";
 }
 
 function getScoreTextColor(pct: number): string {
-  if (pct >= 80) return "text-[#284436]";
-  if (pct >= 65) return "text-[#0D213D]";
-  return "text-[#9A5B13]";
+  if (pct >= 80) return "text-[var(--status-ok)]";
+  if (pct >= 65) return "text-[var(--brand-navy)] dark:text-[var(--brand-sky)]";
+  return "text-[var(--status-warn)]";
 }
 
 export function DepartmentBenchmarkCard({
@@ -55,46 +57,48 @@ export function DepartmentBenchmarkCard({
       setDownloadingDeptId(null);
     }
   }
+
   if (isLoading) {
     return (
-      <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6] p-5">
-        <div className="h-5 w-72 rounded parchment-skeleton" />
+      <GlassCard padded>
+        <div className="h-5 w-72 rounded-lg skeleton-parchment" />
         <div className="mt-4 space-y-3">
           {Array.from({ length: 4 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-14 rounded border border-[#CFC6B4] parchment-skeleton"
+              className="h-14 rounded-xl border border-[var(--border-glass)] skeleton-parchment"
             />
           ))}
         </div>
-      </section>
+      </GlassCard>
     );
   }
 
   return (
-    <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
+    <GlassCard className="overflow-hidden animate-glass-enter">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-4">
         <div>
-          <h2 className="font-serif text-[18px] font-semibold leading-snug text-[#182230]">
+          <h2 className="font-serif text-[18px] font-semibold leading-snug text-[var(--ink-primary)]">
             Department Compliance vs. 80% HEC Benchmark
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#4F5B6B]">
-            Horizontal bullet ledger with live criterion completion &amp; overdue CAP alerts.
+          <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
+            Horizontal bullet ledger with Self-Assessment vs. Auditor Readiness
+            Gap &amp; 1-click ZIP Dossier export.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-[#4F5B6B]">
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-[var(--ink-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#3E6250]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--status-ok)]" />
             &ge;80% Target
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#0D213D]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-sky)]" />
             65–79%
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#9A5B13]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--status-warn)]" />
             &lt;65% Risk
           </span>
         </div>
@@ -103,38 +107,36 @@ export function DepartmentBenchmarkCard({
       {/* Body */}
       {departments.length === 0 ? (
         <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-          <Building2 className="h-7 w-7 text-[#4F5B6B]/60" />
-          <p className="mt-2.5 text-[13.5px] font-semibold text-[#182230]">
+          <Building2 className="h-7 w-7 text-[var(--ink-muted)]" />
+          <p className="mt-2.5 text-[13.5px] font-semibold text-[var(--ink-primary)]">
             No departments scoped to this audit cycle
           </p>
-          <p className="mt-1 max-w-sm text-[12px] text-[#4F5B6B]">
-            Assign auditors to departments in Cycles &amp; Planning to begin criterion scoring.
+          <p className="mt-1 max-w-sm text-[12px] text-[var(--ink-secondary)]">
+            Assign auditors to departments in Cycles &amp; Templates to begin
+            criterion scoring.
           </p>
-          <Link
-            href="/cycles"
-            className="mt-4 inline-flex items-center gap-1.5 rounded bg-[#0D213D] px-3.5 py-2 text-[12px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#163156]"
-          >
-            Open Cycles &amp; Planning
-            <ArrowRight className="h-3.5 w-3.5" />
+          <Link href="/cycles" className="mt-4">
+            <Button variant="primary" size="sm">
+              Open Cycles &amp; Templates
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
           </Link>
         </div>
       ) : (
-        <div className="divide-y divide-[#CFC6B4]">
+        <div className="divide-y divide-[var(--border-glass)]">
           {/* Scale Reference Header */}
-          <div className="hidden grid-cols-[minmax(160px,1.25fr)_minmax(200px,2fr)_84px_126px] items-center gap-4 bg-[#E2DACB]/80 px-5 py-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B] md:grid">
+          <div className="hidden grid-cols-[minmax(160px,1.25fr)_minmax(200px,2fr)_92px_148px] items-center gap-4 bg-[var(--glass-recessed)]/70 px-5 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)] md:grid">
             <span>Department</span>
             <div className="relative flex items-center justify-between font-mono text-[10px] tabular-nums">
               <span>0%</span>
               <span>40%</span>
-              <span
-                className="absolute left-[80%] -translate-x-1/2 rounded bg-[#EFE5C8] px-1.5 py-0.5 font-semibold text-[#7A5907] border border-[#B8860B]/40"
-              >
+              <span className="absolute left-[80%] -translate-x-1/2 whitespace-nowrap rounded-full border border-[color-mix(in_srgb,var(--brand-gold)_40%,transparent)] bg-[var(--brand-gold-soft)] px-2 py-0.5 font-semibold text-[var(--brand-gold)]">
                 HEC 80%
               </span>
               <span>100%</span>
             </div>
             <span className="text-right">Score</span>
-            <span className="text-right">Action</span>
+            <span className="text-right">Actions</span>
           </div>
 
           {departments.map((dept) => {
@@ -149,40 +151,39 @@ export function DepartmentBenchmarkCard({
             return (
               <div
                 key={dept.departmentId}
-                className="grid grid-cols-1 items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[#EFEAE0]/70 md:grid-cols-[minmax(160px,1.25fr)_minmax(200px,2fr)_92px_142px] md:gap-4"
+                className="grid grid-cols-1 items-center gap-3 px-5 py-4 transition-colors duration-150 hover:bg-[var(--glass-hover)] md:grid-cols-[minmax(160px,1.25fr)_minmax(200px,2fr)_92px_148px] md:gap-4"
               >
                 {/* Department Info */}
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {dept.campusCode && (
-                      <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#F4F0E6]">
+                      <span className="rounded-full bg-[var(--brand-navy)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FAF6EE]">
                         {dept.campusCode}
                       </span>
                     )}
-                    <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0D213D]">
+                    <span className="rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-recessed)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--ink-primary)]">
                       {dept.departmentCode}
                     </span>
-                    <span className="truncate text-[13.5px] font-semibold text-[#182230]">
+                    <span className="truncate text-[13.5px] font-semibold text-[var(--ink-primary)]">
                       {dept.departmentName}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
                     <span>
                       {dept.ratedCriteria}/{dept.totalCriteria} rated
                     </span>
                     {hasSelf && (
                       <span
                         className={cn(
-                          "rounded border px-1.5 py-0 font-mono text-[10px] font-semibold",
+                          "whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold",
                           dept.readinessGap < 0
-                            ? "border-[#9A5B13]/35 bg-[#F3E6CC] text-[#7D490E]"
-                            : "border-[#3E6250]/35 bg-[#DCE8E0] text-[#284436]"
+                            ? "border-[color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[var(--status-warn-soft)] text-[var(--status-warn)]"
+                            : "border-[color-mix(in_srgb,var(--status-ok)_35%,transparent)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]"
                         )}
                       >
-                        Self {dept.selfAssessedPercent.toFixed(0)}% vs Audit{" "}
-                        {weightedPct.toFixed(0)}% ·{" "}
-                        {dept.readinessGap >= 0 ? "+" : ""}
-                        {dept.readinessGap.toFixed(0)}% Gap
+                        Self {dept.selfAssessedPercent.toFixed(0)}% · Audit{" "}
+                        {weightedPct.toFixed(0)}% ({dept.readinessGap >= 0 ? "+" : ""}
+                        {dept.readinessGap.toFixed(0)}%)
                       </span>
                     )}
                     {dept.overdueCaps > 0 && (
@@ -194,17 +195,17 @@ export function DepartmentBenchmarkCard({
                   </div>
                 </div>
 
-                {/* Horizontal Bullet Bar with 80% Dashed Brass Target Line */}
+                {/* Horizontal Bullet Bar with 80% Dashed Gold Target Line */}
                 <div className="relative flex h-7 items-center">
-                  <div className="relative h-3.5 w-full overflow-hidden rounded border border-[#CFC6B4] bg-[#E2DACB]">
+                  <div className="relative h-3.5 w-full overflow-hidden rounded-full border border-[var(--border-glass)] bg-[var(--glass-recessed)] shadow-[var(--recessed-shadow)]">
                     <div
-                      className="absolute inset-y-0 right-0 w-[20%] bg-[#DCE8E0]/45"
+                      className="absolute inset-y-0 right-0 w-[20%] bg-[var(--status-ok-soft)]"
                       aria-hidden="true"
                     />
                     <div
                       style={{ width: `${clampedPct}%` }}
                       className={cn(
-                        "relative z-10 h-full transition-all duration-200",
+                        "relative z-10 h-full rounded-full transition-all duration-200",
                         getBarColor(weightedPct)
                       )}
                     />
@@ -212,7 +213,7 @@ export function DepartmentBenchmarkCard({
 
                   <div
                     style={{ left: "80%" }}
-                    className="pointer-events-none absolute inset-y-0 z-20 w-0 border-l-[1.5px] border-dashed border-[#B8860B]"
+                    className="pointer-events-none absolute inset-y-0 z-20 w-0 border-l-[1.5px] border-dashed border-[var(--brand-gold)]"
                     title="80% HEC Compliance Benchmark"
                     aria-hidden="true"
                   />
@@ -220,42 +221,41 @@ export function DepartmentBenchmarkCard({
 
                 {/* Tabular Weighted + Unweighted Score */}
                 <div className="flex items-center justify-between md:block md:text-right">
-                  <span className="text-[11px] font-medium text-[#4F5B6B] md:hidden">
+                  <span className="text-[11px] font-medium text-[var(--ink-secondary)] md:hidden">
                     Weighted Score
                   </span>
                   <div
                     className={cn(
-                      "font-mono text-[14px] font-semibold tabular-nums",
+                      "font-mono text-[14.5px] font-semibold tabular-nums",
                       getScoreTextColor(weightedPct)
                     )}
                   >
                     {formatPercent(weightedPct)}
                   </div>
-                  <div className="font-mono text-[10px] text-[#4F5B6B] tabular-nums">
+                  <div className="font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
                     Unw: {dept.compliancePercent.toFixed(1)}%
                   </div>
                 </div>
 
-                {/* Action Links: Open Checklist + ZIP Dossier */}
+                {/* Action Links */}
                 <div className="flex flex-wrap items-center justify-end gap-1.5">
-                  <Link
-                    href={checklistHref}
-                    className="inline-flex items-center gap-1 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-2 py-1 text-[11px] font-semibold text-[#0D213D] transition-colors hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6]"
-                  >
-                    Checklist
-                    <ArrowRight className="h-3 w-3" />
+                  <Link href={checklistHref}>
+                    <Button variant="secondary" size="xs">
+                      Checklist
+                      <ArrowRight className="h-3 w-3" />
+                    </Button>
                   </Link>
                   {cycleId && (
-                    <button
-                      type="button"
-                      disabled={downloadingDeptId === dept.departmentId}
+                    <Button
+                      variant="gold"
+                      size="xs"
+                      loading={downloadingDeptId === dept.departmentId}
                       onClick={() => void handleDownloadDossier(dept)}
                       title="Download Audit Dossier (.ZIP)"
-                      className="inline-flex items-center gap-1 rounded border border-[#B8860B]/45 bg-[#EFE5C8]/75 px-2 py-1 text-[11px] font-semibold text-[#7A5907] transition-colors hover:bg-[#0D213D] hover:text-[#F4F0E6] disabled:opacity-50 cursor-pointer"
                     >
                       <FolderArchive className="h-3 w-3" />
-                      {downloadingDeptId === dept.departmentId ? "..." : "ZIP"}
-                    </button>
+                      ZIP
+                    </Button>
                   )}
                 </div>
               </div>
@@ -263,6 +263,6 @@ export function DepartmentBenchmarkCard({
           })}
         </div>
       )}
-    </section>
+    </GlassCard>
   );
 }

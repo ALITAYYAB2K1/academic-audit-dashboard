@@ -35,6 +35,8 @@ import {
   UserRole,
 } from "@/types/api";
 import { AppShell } from "@/components/ui/app-shell";
+import { Button } from "@/components/ui/button";
+import { GlassCard } from "@/components/ui/glass-card";
 import { CapStateFlowchart } from "@/components/ui/cap-state-flowchart";
 import {
   CapStatusBadge,
@@ -53,18 +55,15 @@ function ObservationDetailContent() {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
 
-  // CAP submission form state
   const [rootCause, setRootCause] = useState("");
   const [correctiveAction, setCorrectiveAction] = useState("");
   const [responsiblePerson, setResponsiblePerson] = useState("");
   const [targetDate, setTargetDate] = useState("");
   const [prefilledId, setPrefilledId] = useState<string | null>(null);
 
-  // Auditor verification state
   const [verificationRemarks, setVerificationRemarks] = useState("");
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
-  // CAP Proof of Remediation Upload state
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofNotes, setProofNotes] = useState("");
   const [proofError, setProofError] = useState<string | null>(null);
@@ -81,7 +80,6 @@ function ObservationDetailContent() {
     enabled: isAuthenticated && Boolean(observationId),
   });
 
-  // Prefill CAP form once when revising a reopened CAP
   if (obs && obs.cap && prefilledId !== `${obs.id}-${obs.cap.revisionCount}`) {
     setPrefilledId(`${obs.id}-${obs.cap.revisionCount}`);
     setRootCause(obs.cap.rootCause);
@@ -110,7 +108,9 @@ function ObservationDetailContent() {
         },
       }),
     onSuccess: () => {
-      toast.success("Corrective Action Plan submitted for auditor verification.");
+      toast.success(
+        "Corrective Action Plan submitted for auditor verification."
+      );
       invalidateAll();
     },
     onError: (err) => {
@@ -240,11 +240,10 @@ function ObservationDetailContent() {
 
   return (
     <AppShell>
-      {/* Top Integrated Header */}
-      <header className="border-b border-[#CFC6B4] bg-[#E8E2D5] px-5 py-4 lg:px-6">
+      <header className="border-b border-[var(--border-glass)] bg-[var(--glass-surface)] px-5 py-5 backdrop-blur-md lg:px-6">
         <Link
           href="/observations"
-          className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#4F5B6B] hover:text-[#0D213D]"
+          className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Observations
@@ -252,39 +251,39 @@ function ObservationDetailContent() {
 
         {obs ? (
           <div className="mt-2">
-            <h1 className="font-serif text-[23px] font-semibold leading-snug text-[#182230]">
+            <h1 className="font-serif text-[25px] font-semibold leading-snug text-[var(--ink-primary)]">
               {obs.title}
             </h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <SeverityBadge severity={obs.severity} />
               <ObservationStatusBadge status={obs.status} />
               {obs.isOverdue && <OverdueBadge />}
-              <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0D213D]">
+              <span className="rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-recessed)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
                 {obs.criterion.code}
               </span>
               {obs.department.campus?.code && (
-                <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-2 py-0.5 font-mono text-[11px] font-medium text-[#F4F0E6]">
+                <span className="rounded-full bg-[var(--brand-navy)] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#FAF6EE]">
                   {obs.department.campus.code}
                 </span>
               )}
-              <span className="rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#182230]">
+              <span className="rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-elevated)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--ink-primary)]">
                 {obs.department.code} · {obs.department.name}
               </span>
               {obs.program && (
-                <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#284436]">
+                <span className="rounded-full border border-[color-mix(in_srgb,var(--status-ok)_35%,transparent)] bg-[var(--status-ok-soft)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--status-ok)]">
                   {obs.program.code} · {obs.program.name}
                 </span>
               )}
             </div>
           </div>
         ) : (
-          <div className="mt-2 h-8 w-96 rounded parchment-skeleton" />
+          <div className="mt-2 h-8 w-96 rounded-xl skeleton-parchment" />
         )}
       </header>
 
       <main className="flex-1 space-y-5 px-5 py-5 lg:px-6 lg:py-6">
         {isError ? (
-          <div className="flex items-start gap-2.5 rounded-md border border-[#A63232]/45 bg-[#F0DADA] px-4 py-3.5 text-[13px] text-[#8B2626]">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--status-danger)_42%,transparent)] bg-[var(--status-danger-soft)] px-5 py-4 text-[13px] text-[var(--status-danger)]">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <div className="font-semibold">Unable to load observation</div>
@@ -295,80 +294,76 @@ function ObservationDetailContent() {
           </div>
         ) : isLoading || !obs ? (
           <div className="space-y-5">
-            <div className="h-40 rounded-md border border-[#CFC6B4] parchment-skeleton" />
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(300px,1fr)]">
-              <div className="h-80 rounded-md border border-[#CFC6B4] parchment-skeleton" />
-              <div className="h-80 rounded-md border border-[#CFC6B4] parchment-skeleton" />
+            <div className="h-44 rounded-2xl border border-[var(--border-glass)] skeleton-parchment" />
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(310px,1fr)]">
+              <div className="h-80 rounded-2xl border border-[var(--border-glass)] skeleton-parchment" />
+              <div className="h-80 rounded-2xl border border-[var(--border-glass)] skeleton-parchment" />
             </div>
           </div>
         ) : (
           <>
-            {/* Interactive 4-Stage CAP State-Machine Flowchart */}
+            {/* Interactive 4-Stage CAP State-Machine SVG Flowchart */}
             <CapStateFlowchart
               status={obs.status}
               revisionCount={obs.cap?.revisionCount ?? 0}
               isOverdue={obs.isOverdue}
             />
 
-            {/* Asymmetric 2-Column Body (65% Left / 35% Right) */}
-            <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(310px,1fr)]">
-              {/* Left Column (65%) */}
+            {/* Asymmetric 2-Column Body */}
+            <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]">
+              {/* Left Column */}
               <div className="min-w-0 space-y-5">
                 {/* 1. Observation Details Card */}
-                <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-                  <div className="border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-5 py-3">
-                    <h2 className="font-serif text-[17px] font-semibold text-[#182230]">
+                <GlassCard className="overflow-hidden">
+                  <div className="border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-3.5">
+                    <h2 className="font-serif text-[17.5px] font-semibold text-[var(--ink-primary)]">
                       Observation Details
                     </h2>
                   </div>
                   <div className="space-y-4 p-5">
-                    <p className="whitespace-pre-line text-[13.5px] leading-relaxed text-[#182230]">
+                    <p className="whitespace-pre-line text-[13.5px] leading-relaxed text-[var(--ink-primary)]">
                       {obs.description}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-mono text-[11.5px] text-[#4F5B6B] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-mono text-[11.5px] text-[var(--ink-secondary)] tabular-nums">
                       <span>Logged by: {obs.auditor.fullName}</span>
                       <span>·</span>
                       <span>Recorded: {formatDateTime(obs.createdAt)}</span>
                     </div>
 
-                    {/* Linked Criterion Card */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-[#CFC6B4] bg-[#E2DACB]/60 p-3.5">
+                    <div className="glass-recessed flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="rounded border border-[#CFC6B4] bg-[#F4F0E6] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0D213D]">
+                          <span className="rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-elevated)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
                             {obs.criterion.code}
                           </span>
-                          <span className="text-[11px] font-semibold text-[#7A5907]">
+                          <span className="text-[11px] font-semibold text-[var(--brand-gold)]">
                             {obs.criterion.category}
                           </span>
                         </div>
-                        <div className="mt-1 text-[13px] font-semibold text-[#182230]">
+                        <div className="mt-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
                           {obs.criterion.title}
                         </div>
                       </div>
-                      <Link
-                        href={`/audit/${obs.cycleId}/${obs.departmentId}`}
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-[#0D213D] bg-[#F4F0E6] px-3 py-1.5 text-[11.5px] font-semibold text-[#0D213D] transition-colors hover:bg-[#0D213D] hover:text-[#F4F0E6]"
-                      >
-                        Open Checklist
-                        <ArrowRight className="h-3.5 w-3.5" />
+                      <Link href={`/audit/${obs.cycleId}/${obs.departmentId}`}>
+                        <Button variant="secondary" size="sm">
+                          Open Checklist
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Button>
                       </Link>
                     </div>
                   </div>
-                </section>
+                </GlassCard>
 
-                {/* 2. Corrective Action Plan (CAP) Card (Antique Brass Top Rule) */}
-                <section className="rounded-md border border-[#CFC6B4] border-t-[3px] border-t-[#B8860B] bg-[#F4F0E6]">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-5 py-3">
-                    <div>
-                      <h2 className="font-serif text-[17px] font-semibold text-[#182230]">
-                        Corrective Action Plan (CAP)
-                      </h2>
-                    </div>
+                {/* 2. Corrective Action Plan (CAP) Card */}
+                <GlassCard className="overflow-hidden border-t-[3px] border-t-[var(--brand-gold)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-3.5">
+                    <h2 className="font-serif text-[17.5px] font-semibold text-[var(--ink-primary)]">
+                      Corrective Action Plan (CAP)
+                    </h2>
                     {obs.cap && (
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] font-medium text-[#4F5B6B] tabular-nums">
+                        <span className="font-mono text-[11px] font-semibold text-[var(--ink-secondary)] tabular-nums">
                           Rev #{obs.cap.revisionCount}
                         </span>
                         <CapStatusBadge status={obs.cap.status} />
@@ -380,24 +375,24 @@ function ObservationDetailContent() {
                     {obs.cap ? (
                       <>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <div className="rounded border border-[#CFC6B4] bg-[#EFEAE0] p-3">
-                            <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+                          <div className="glass-recessed rounded-xl p-3.5">
+                            <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
                               Responsible Person
                             </div>
-                            <div className="mt-1 text-[13px] font-semibold text-[#182230]">
+                            <div className="mt-1 text-[13px] font-semibold text-[var(--ink-primary)]">
                               {obs.cap.responsiblePerson}
                             </div>
                           </div>
 
                           <div
                             className={cn(
-                              "rounded border p-3",
+                              "rounded-xl border p-3.5",
                               obs.isOverdue
-                                ? "border-[#A63232]/50 bg-[#F0DADA]/65"
-                                : "border-[#CFC6B4] bg-[#EFEAE0]"
+                                ? "border-[color-mix(in_srgb,var(--status-danger)_45%,transparent)] bg-[var(--status-danger-soft)]"
+                                : "border-[var(--border-glass)] bg-[var(--glass-recessed)]"
                             )}
                           >
-                            <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+                            <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
                               Target Closure Date
                             </div>
                             <div className="mt-1 flex items-center gap-2">
@@ -405,8 +400,8 @@ function ObservationDetailContent() {
                                 className={cn(
                                   "font-mono text-[13px] font-semibold tabular-nums",
                                   obs.isOverdue
-                                    ? "text-[#8B2626]"
-                                    : "text-[#182230]"
+                                    ? "text-[var(--status-danger)]"
+                                    : "text-[var(--ink-primary)]"
                                 )}
                               >
                                 {formatFullDate(obs.cap.targetDate)}
@@ -419,19 +414,19 @@ function ObservationDetailContent() {
                         </div>
 
                         <div>
-                          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+                          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
                             Root Cause Analysis
                           </div>
-                          <div className="rounded border border-[#CFC6B4] bg-[#E2DACB]/75 p-3.5 text-[13px] leading-relaxed text-[#182230]">
+                          <div className="glass-recessed rounded-xl p-3.5 text-[13px] leading-relaxed text-[var(--ink-primary)]">
                             {obs.cap.rootCause}
                           </div>
                         </div>
 
                         <div>
-                          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+                          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
                             Corrective &amp; Preventive Action
                           </div>
-                          <div className="rounded border border-[#CFC6B4] bg-[#E2DACB]/75 p-3.5 text-[13px] leading-relaxed text-[#182230]">
+                          <div className="glass-recessed rounded-xl p-3.5 text-[13px] leading-relaxed text-[var(--ink-primary)]">
                             {obs.cap.correctiveAction}
                           </div>
                         </div>
@@ -439,10 +434,10 @@ function ObservationDetailContent() {
                         {obs.cap.verificationRemarks && (
                           <div
                             className={cn(
-                              "rounded border p-3.5",
+                              "rounded-xl border p-3.5",
                               obs.status === ObservationStatus.VERIFIED_CLOSED
-                                ? "border-[#3E6250]/40 bg-[#DCE8E0]/65 text-[#284436]"
-                                : "border-[#A63232]/40 bg-[#F0DADA]/70 text-[#8B2626]"
+                                ? "border-[color-mix(in_srgb,var(--status-ok)_40%,transparent)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]"
+                                : "border-[color-mix(in_srgb,var(--status-danger)_40%,transparent)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
                             )}
                           >
                             <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em]">
@@ -458,18 +453,18 @@ function ObservationDetailContent() {
                         )}
 
                         {/* Remediation Proof Vault (CapEvidence) */}
-                        <div className="border-t border-[#CFC6B4] pt-4">
-                          <div className="mb-2 flex items-center justify-between">
-                            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+                        <div className="border-t border-[var(--border-glass)] pt-4">
+                          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
                               Remediation Proof Vault ({capProofs.length})
                             </span>
                             {obs.severity === ObservationSeverity.MAJOR_NC && (
                               <span
                                 className={cn(
-                                  "rounded border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                                  "rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold",
                                   capProofs.length > 0
-                                    ? "border-[#3E6250]/40 bg-[#DCE8E0] text-[#284436]"
-                                    : "border-[#A63232]/40 bg-[#F0DADA] text-[#8B2626]"
+                                    ? "border-[color-mix(in_srgb,var(--status-ok)_40%,transparent)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]"
+                                    : "border-[color-mix(in_srgb,var(--status-danger)_40%,transparent)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
                                 )}
                               >
                                 {capProofs.length > 0
@@ -480,11 +475,13 @@ function ObservationDetailContent() {
                           </div>
 
                           {capProofs.length === 0 ? (
-                            <div className="rounded border border-dashed border-[#CFC6B4] bg-[#EFEAE0]/60 px-3.5 py-3 text-[12px] text-[#4F5B6B]">
+                            <div className="rounded-xl border border-dashed border-[var(--border-glass-strong)] bg-[var(--glass-recessed)] px-4 py-3.5 text-[12px] text-[var(--ink-secondary)]">
                               No remediation proof files uploaded yet.
                               {obs.severity === ObservationSeverity.MAJOR_NC && (
-                                <span className="ml-1 font-semibold text-[#8B2626]">
-                                  At least one remediation proof document is required before an Auditor can close a Major NC.
+                                <span className="ml-1 font-semibold text-[var(--status-danger)]">
+                                  At least one remediation proof document is
+                                  required before an Auditor can close a Major
+                                  NC.
                                 </span>
                               )}
                             </div>
@@ -493,16 +490,16 @@ function ObservationDetailContent() {
                               {capProofs.map((ev) => (
                                 <li
                                   key={ev.id}
-                                  className="flex items-center justify-between gap-2 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2"
+                                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--glass-elevated)] px-3.5 py-2.5 shadow-[var(--shadow-card)]"
                                 >
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
-                                      <FileText className="h-3.5 w-3.5 shrink-0 text-[#0D213D]" />
-                                      <span className="truncate text-[12.5px] font-semibold text-[#182230]">
+                                      <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--brand-navy)] dark:text-[var(--brand-sky)]" />
+                                      <span className="truncate text-[12.5px] font-semibold text-[var(--ink-primary)]">
                                         {ev.fileName}
                                       </span>
                                     </div>
-                                    <div className="mt-0.5 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                                    <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
                                       {formatFileSize(ev.sizeBytes)}
                                       {ev.uploadedBy
                                         ? ` · ${ev.uploadedBy.fullName}`
@@ -510,19 +507,19 @@ function ObservationDetailContent() {
                                       {ev.notes ? ` · ${ev.notes}` : ""}
                                     </div>
                                   </div>
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="secondary"
+                                    size="xs"
                                     onClick={() =>
                                       void handleDownloadCapProof(
                                         ev.id,
                                         ev.fileName
                                       )
                                     }
-                                    className="inline-flex shrink-0 items-center gap-1 rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1 text-[11px] font-semibold text-[#0D213D] hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6] cursor-pointer"
                                   >
                                     <Download className="h-3 w-3" />
                                     Download
-                                  </button>
+                                  </Button>
                                 </li>
                               ))}
                             </ul>
@@ -540,18 +537,18 @@ function ObservationDetailContent() {
                                 }
                                 uploadCapProofMutation.mutate();
                               }}
-                              className="mt-3 space-y-2.5 rounded border border-dashed border-[#0D213D]/50 bg-[#EFEAE0]/75 p-3.5"
+                              className="mt-3 space-y-2.5 rounded-xl border border-dashed border-[var(--brand-sky)]/55 bg-[var(--glass-recessed)] p-4"
                             >
                               <div className="flex items-center justify-between">
-                                <span className="text-[12px] font-semibold text-[#0D213D]">
+                                <span className="text-[12px] font-semibold text-[var(--ink-primary)]">
                                   Upload Remediation Proof File
                                 </span>
-                                <span className="font-mono text-[10px] text-[#4F5B6B]">
+                                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                                   PDF / Image / DOCX · Max 5 MB
                                 </span>
                               </div>
                               {proofError && (
-                                <div className="rounded border border-[#A63232]/40 bg-[#F0DADA] px-2.5 py-1.5 text-[11.5px] text-[#8B2626]">
+                                <div className="rounded-lg border border-[color-mix(in_srgb,var(--status-danger)_40%,transparent)] bg-[var(--status-danger-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--status-danger)]">
                                   {proofError}
                                 </div>
                               )}
@@ -568,29 +565,28 @@ function ObservationDetailContent() {
                                   }
                                   setProofFile(f);
                                 }}
-                                className="w-full rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1.5 text-[12px] file:mr-2.5 file:rounded file:border-0 file:bg-[#0D213D] file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-[#F4F0E6]"
+                                className="tactile-input w-full px-2.5 py-1.5 text-[12px] file:mr-2.5 file:rounded-lg file:border-0 file:bg-[var(--brand-navy)] file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-[#FAF6EE]"
                               />
                               <div className="flex items-center gap-2">
                                 <input
                                   type="text"
                                   value={proofNotes}
-                                  onChange={(e) => setProofNotes(e.target.value)}
-                                  placeholder="Proof notes (optional)..."
-                                  className="min-w-0 flex-1 rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1.5 text-[12px]"
-                                />
-                                <button
-                                  type="submit"
-                                  disabled={
-                                    !proofFile ||
-                                    uploadCapProofMutation.isPending
+                                  onChange={(e) =>
+                                    setProofNotes(e.target.value)
                                   }
-                                  className="inline-flex shrink-0 items-center gap-1.5 rounded bg-[#0D213D] px-3 py-1.5 text-[12px] font-semibold text-[#F4F0E6] hover:bg-[#163156] disabled:opacity-55 cursor-pointer"
+                                  placeholder="Proof notes (optional)..."
+                                  className="tactile-input min-w-0 flex-1 px-2.5 py-1.5 text-[12px]"
+                                />
+                                <Button
+                                  type="submit"
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={!proofFile}
+                                  loading={uploadCapProofMutation.isPending}
                                 >
-                                  <Upload className="h-3.5 w-3.5 text-[#D4A017]" />
-                                  {uploadCapProofMutation.isPending
-                                    ? "Uploading..."
-                                    : "Upload Proof"}
-                                </button>
+                                  <Upload className="h-3.5 w-3.5 text-[#E2AE36]" />
+                                  Upload Proof
+                                </Button>
                               </div>
                             </form>
                           )}
@@ -598,9 +594,9 @@ function ObservationDetailContent() {
                       </>
                     ) : (
                       !canSubmitCap && (
-                        <div className="rounded border border-dashed border-[#CFC6B4] bg-[#EFEAE0]/70 px-4 py-6 text-center text-[13px] text-[#4F5B6B]">
+                        <div className="rounded-xl border border-dashed border-[var(--border-glass-strong)] bg-[var(--glass-recessed)] px-4 py-6 text-center text-[13px] text-[var(--ink-secondary)]">
                           Awaiting Corrective Action Plan submission from{" "}
-                          <span className="font-semibold text-[#182230]">
+                          <span className="font-semibold text-[var(--ink-primary)]">
                             {obs.department.name}
                           </span>{" "}
                           Focal Person.
@@ -608,29 +604,29 @@ function ObservationDetailContent() {
                       )
                     )}
 
-                    {/* Inline CAP Submission / Resubmission Form for Dept Focal Person */}
+                    {/* Inline CAP Submission Form */}
                     {canSubmitCap && (
                       <form
                         onSubmit={handleCapSubmit}
                         className={cn(
                           "space-y-4",
-                          obs.cap && "border-t border-[#CFC6B4] pt-5"
+                          obs.cap && "border-t border-[var(--border-glass)] pt-5"
                         )}
                       >
                         <div className="flex items-center justify-between">
-                          <h3 className="font-serif text-[16px] font-semibold text-[#0D213D]">
+                          <h3 className="font-serif text-[16.5px] font-semibold text-[var(--ink-primary)]">
                             {obs.status === ObservationStatus.REOPENED
                               ? "Revise & Resubmit CAP"
                               : "Submit Corrective Action Plan"}
                           </h3>
-                          <span className="font-mono text-[10.5px] text-[#7A5907]">
+                          <span className="rounded-full bg-[var(--brand-gold-soft)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--brand-gold)]">
                             FOCAL PERSON ACTION
                           </span>
                         </div>
 
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <div>
-                            <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                            <label className="mb-1 block text-[12px] font-semibold text-[var(--ink-primary)]">
                               Responsible Person
                             </label>
                             <input
@@ -641,11 +637,11 @@ function ObservationDetailContent() {
                                 setResponsiblePerson(e.target.value)
                               }
                               placeholder="e.g., Dr. Kamran Malik (Program Coord.)"
-                              className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[13px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                              className="tactile-input w-full px-3 py-2 text-[13px]"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                            <label className="mb-1 block text-[12px] font-semibold text-[var(--ink-primary)]">
                               Target Closure Date
                             </label>
                             <input
@@ -653,13 +649,13 @@ function ObservationDetailContent() {
                               required
                               value={targetDate}
                               onChange={(e) => setTargetDate(e.target.value)}
-                              className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 font-mono text-[12.5px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                              className="tactile-input w-full px-3 py-2 font-mono text-[12.5px]"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                          <label className="mb-1 block text-[12px] font-semibold text-[var(--ink-primary)]">
                             Root Cause Analysis
                           </label>
                           <textarea
@@ -668,12 +664,12 @@ function ObservationDetailContent() {
                             value={rootCause}
                             onChange={(e) => setRootCause(e.target.value)}
                             placeholder="Explain the underlying systemic cause of this non-conformity..."
-                            className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[13px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                            className="tactile-input w-full px-3 py-2 text-[13px]"
                           />
                         </div>
 
                         <div>
-                          <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                          <label className="mb-1 block text-[12px] font-semibold text-[var(--ink-primary)]">
                             Corrective Action &amp; Preventive Measure
                           </label>
                           <textarea
@@ -684,47 +680,46 @@ function ObservationDetailContent() {
                               setCorrectiveAction(e.target.value)
                             }
                             placeholder="Detail concrete remediation steps, artifacts to update, and verification proof..."
-                            className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[13px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                            className="tactile-input w-full px-3 py-2 text-[13px]"
                           />
                         </div>
 
                         <div className="flex justify-end">
-                          <button
+                          <Button
                             type="submit"
-                            disabled={submitCapMutation.isPending}
-                            className="inline-flex items-center gap-2 rounded bg-[#0D213D] px-4 py-2 text-[13px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#163156] disabled:opacity-55 cursor-pointer"
+                            variant="primary"
+                            size="lg"
+                            loading={submitCapMutation.isPending}
                           >
-                            <Send className="h-3.5 w-3.5 text-[#D4A017]" />
-                            {submitCapMutation.isPending
-                              ? "Submitting..."
-                              : obs.status === ObservationStatus.REOPENED
+                            <Send className="h-3.5 w-3.5 text-[#E2AE36]" />
+                            {obs.status === ObservationStatus.REOPENED
                               ? "Revise & Resubmit CAP"
                               : "Submit CAP for Verification"}
-                          </button>
+                          </Button>
                         </div>
                       </form>
                     )}
                   </div>
-                </section>
+                </GlassCard>
 
                 {/* 3. Auditor Verification Gate Card */}
                 {canVerifyCap && (
-                  <section className="rounded-md border border-[#0D213D] bg-[#F4F0E6]">
-                    <div className="flex items-center justify-between bg-[#0D213D] px-5 py-3 text-[#F4F0E6]">
+                  <GlassCard className="overflow-hidden border-[var(--brand-sky)]/45">
+                    <div className="navy-glass-hero flex items-center justify-between rounded-none border-x-0 border-t-0 px-5 py-3.5">
                       <div className="flex items-center gap-2">
-                        <ShieldCheck className="h-4 w-4 text-[#D4A017]" />
-                        <h2 className="font-serif text-[17px] font-semibold">
+                        <ShieldCheck className="h-4 w-4 text-[#E2AE36]" />
+                        <h2 className="font-serif text-[17.5px] font-semibold text-[#FAF6EE]">
                           Auditor Verification Gate
                         </h2>
                       </div>
-                      <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#EFE5C8]">
+                      <span className="rounded-full border border-[#E2AE36]/40 bg-[#E2AE36]/18 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#F7DF9C]">
                         DECISION REQUIRED
                       </span>
                     </div>
 
                     <div className="space-y-4 p-5">
                       {majorNcNeedsProof && (
-                        <div className="flex items-start gap-2.5 rounded border border-[#A63232]/45 bg-[#F0DADA] px-3.5 py-2.5 text-[12.5px] text-[#8B2626]">
+                        <div className="flex items-start gap-2.5 rounded-xl border border-[color-mix(in_srgb,var(--status-danger)_42%,transparent)] bg-[var(--status-danger-soft)] px-4 py-3 text-[12.5px] text-[var(--status-danger)]">
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                           <span>
                             <strong>Major NC Closure Blocked:</strong> At least
@@ -737,7 +732,7 @@ function ObservationDetailContent() {
                       )}
 
                       {verifyError && (
-                        <div className="rounded border border-[#A63232]/45 bg-[#F0DADA] px-3.5 py-2 text-[12.5px] text-[#8B2626]">
+                        <div className="rounded-xl border border-[color-mix(in_srgb,var(--status-danger)_42%,transparent)] bg-[var(--status-danger-soft)] px-3.5 py-2 text-[12.5px] text-[var(--status-danger)]">
                           {verifyError}
                         </div>
                       )}
@@ -745,10 +740,10 @@ function ObservationDetailContent() {
                       <div>
                         <label
                           htmlFor="verify-remarks"
-                          className="mb-1.5 block text-[12px] font-semibold text-[#182230]"
+                          className="mb-1.5 block text-[12px] font-semibold text-[var(--ink-primary)]"
                         >
                           Verification Remarks{" "}
-                          <span className="font-normal text-[#4F5B6B]">
+                          <span className="font-normal text-[var(--ink-secondary)]">
                             (required if rejecting &amp; reopening)
                           </span>
                         </label>
@@ -761,119 +756,136 @@ function ObservationDetailContent() {
                             setVerifyError(null);
                           }}
                           placeholder="Confirm evidence reviewed or state exact deficiencies required for resubmission..."
-                          className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[13px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                          className="tactile-input w-full px-3 py-2 text-[13px]"
                         />
                       </div>
 
                       <div className="flex flex-wrap items-center justify-end gap-3">
-                        <button
-                          type="button"
+                        <Button
+                          variant="danger-outline"
+                          size="md"
                           disabled={verifyCapMutation.isPending}
                           onClick={() => handleVerify("REOPEN")}
-                          className="inline-flex items-center gap-1.5 rounded border-[1.5px] border-[#A63232] bg-[#F0DADA]/55 px-4 py-2 text-[12.5px] font-semibold text-[#8B2626] transition-colors hover:bg-[#A63232] hover:text-[#F4F0E6] disabled:opacity-55 cursor-pointer"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           Reject &amp; Reopen
-                        </button>
+                        </Button>
 
-                        <button
-                          type="button"
+                        <Button
+                          variant="primary"
+                          size="md"
                           disabled={
                             verifyCapMutation.isPending || majorNcNeedsProof
                           }
+                          loading={verifyCapMutation.isPending}
                           onClick={() => handleVerify("CLOSE")}
-                          className="inline-flex items-center gap-1.5 rounded bg-[#3E6250] px-4 py-2 text-[12.5px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#284436] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#46B58B]" />
                           Verify &amp; Close Observation
-                        </button>
+                        </Button>
                       </div>
                     </div>
-                  </section>
+                  </GlassCard>
                 )}
               </div>
 
-              {/* Right Column (35%) */}
+              {/* Right Column */}
               <div className="min-w-0 space-y-5">
                 {/* 1. Record Metadata Ledger Card */}
-                <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-                  <div className="border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-4 py-3">
-                    <h2 className="font-serif text-[16px] font-semibold text-[#182230]">
+                <GlassCard className="overflow-hidden">
+                  <div className="border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-3.5">
+                    <h2 className="font-serif text-[16.5px] font-semibold text-[var(--ink-primary)]">
                       Record Metadata Ledger
                     </h2>
                   </div>
-                  <dl className="divide-y divide-[#CFC6B4] px-4 text-[12.5px]">
-                    <div className="flex items-center justify-between gap-2 py-2.5">
-                      <dt className="text-[#4F5B6B]">Audit Cycle</dt>
-                      <dd className="text-right font-medium text-[#182230]">
+                  <dl className="divide-y divide-[var(--border-glass)] px-5 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <dt className="text-[var(--ink-secondary)]">
+                        Audit Cycle
+                      </dt>
+                      <dd className="text-right font-semibold text-[var(--ink-primary)]">
                         {obs.cycle?.academicTerm ?? "—"}
                       </dd>
                     </div>
                     {obs.department.campus && (
-                      <div className="flex items-center justify-between gap-2 py-2.5">
-                        <dt className="text-[#4F5B6B]">Campus</dt>
-                        <dd className="font-mono font-semibold text-[#0D213D]">
+                      <div className="flex items-center justify-between gap-2 py-3">
+                        <dt className="text-[var(--ink-secondary)]">Campus</dt>
+                        <dd className="font-mono font-semibold text-[var(--ink-primary)]">
                           {obs.department.campus.code}
                         </dd>
                       </div>
                     )}
-                    <div className="flex items-center justify-between gap-2 py-2.5">
-                      <dt className="text-[#4F5B6B]">Department</dt>
-                      <dd className="font-mono font-semibold text-[#0D213D]">
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <dt className="text-[var(--ink-secondary)]">
+                        Department
+                      </dt>
+                      <dd className="font-mono font-semibold text-[var(--ink-primary)]">
                         {obs.department.code}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2 py-2.5">
-                      <dt className="text-[#4F5B6B]">Degree Program</dt>
-                      <dd className="font-mono text-[11.5px] font-semibold text-[#284436]">
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <dt className="text-[var(--ink-secondary)]">
+                        Degree Program
+                      </dt>
+                      <dd className="font-mono text-[11.5px] font-semibold text-[var(--status-ok)]">
                         {obs.program ? obs.program.code : "Department-Wide"}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2 py-2.5">
-                      <dt className="text-[#4F5B6B]">Lead Auditor</dt>
-                      <dd className="text-right font-medium text-[#182230]">
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <dt className="text-[var(--ink-secondary)]">
+                        Lead Auditor
+                      </dt>
+                      <dd className="text-right font-semibold text-[var(--ink-primary)]">
                         {obs.auditor.fullName}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2 py-2.5">
-                      <dt className="text-[#4F5B6B]">CAP Status</dt>
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <dt className="text-[var(--ink-secondary)]">
+                        CAP Status
+                      </dt>
                       <dd>
                         {obs.cap ? (
                           <CapStatusBadge status={obs.cap.status} />
                         ) : (
-                          <span className="font-mono text-[11px] text-[#4F5B6B]">
+                          <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                             NOT SUBMITTED
                           </span>
                         )}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2 py-2.5">
-                      <dt className="text-[#4F5B6B]">Revisions</dt>
-                      <dd className="font-mono font-medium text-[#182230] tabular-nums">
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <dt className="text-[var(--ink-secondary)]">Revisions</dt>
+                      <dd className="font-mono font-semibold text-[var(--ink-primary)] tabular-nums">
                         {obs.cap ? `Rev #${obs.cap.revisionCount}` : "0"}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2 py-2.5">
-                      <dt className="text-[#4F5B6B]">Closed Date</dt>
-                      <dd className="font-mono text-[11.5px] text-[#182230] tabular-nums">
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <dt className="text-[var(--ink-secondary)]">
+                        Closed Date
+                      </dt>
+                      <dd className="font-mono text-[11.5px] text-[var(--ink-primary)] tabular-nums">
                         {obs.closedAt ? formatFullDate(obs.closedAt) : "Open"}
                       </dd>
                     </div>
                     {obs.cap?.escalatedAt && (
-                      <div className="flex items-center justify-between gap-2 py-2.5">
-                        <dt className="text-[#4F5B6B]">Escalation</dt>
-                        <dd className="rounded border border-[#A63232] bg-[#F0DADA] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#8B2626] tabular-nums">
+                      <div className="flex items-center justify-between gap-2 py-3">
+                        <dt className="text-[var(--ink-secondary)]">
+                          Escalation
+                        </dt>
+                        <dd className="rounded-full bg-[var(--status-danger-soft)] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--status-danger)] tabular-nums">
                           Escalated {formatFullDate(obs.cap.escalatedAt)}
                         </dd>
                       </div>
                     )}
                     {obs.carriedFromObservationId && (
-                      <div className="flex items-center justify-between gap-2 py-2.5">
-                        <dt className="text-[#4F5B6B]">Carried From</dt>
+                      <div className="flex items-center justify-between gap-2 py-3">
+                        <dt className="text-[var(--ink-secondary)]">
+                          Carried From
+                        </dt>
                         <dd>
                           <Link
                             href={`/observations/${obs.carriedFromObservationId}`}
-                            className="font-mono text-[11px] font-semibold text-[#0D213D] underline hover:text-[#B8860B]"
+                            className="font-mono text-[11px] font-semibold text-[var(--brand-sky)] underline hover:text-[var(--brand-gold)]"
                           >
                             Prior Finding →
                           </Link>
@@ -881,22 +893,22 @@ function ObservationDetailContent() {
                       </div>
                     )}
                   </dl>
-                </section>
+                </GlassCard>
 
                 {/* 2. Immutable Activity Audit Trail Card */}
-                <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-                  <div className="flex items-center justify-between border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-4 py-3">
-                    <h2 className="font-serif text-[16px] font-semibold text-[#182230]">
+                <GlassCard className="overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-[var(--border-glass)] bg-[var(--glass-recessed)] px-5 py-3.5">
+                    <h2 className="font-serif text-[16.5px] font-semibold text-[var(--ink-primary)]">
                       Immutable Audit Trail
                     </h2>
-                    <span className="font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                    <span className="rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-elevated)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)] tabular-nums">
                       {obs.auditLogs.length} events
                     </span>
                   </div>
 
-                  <div className="p-4">
+                  <div className="p-5">
                     {obs.auditLogs.length === 0 ? (
-                      <p className="text-[12px] text-[#4F5B6B]">
+                      <p className="text-[12px] text-[var(--ink-secondary)]">
                         No activity log entries recorded.
                       </p>
                     ) : (
@@ -908,32 +920,30 @@ function ObservationDetailContent() {
                           >
                             {idx < obs.auditLogs.length - 1 && (
                               <span
-                                className="absolute left-[7px] top-[16px] h-[calc(100%-8px)] w-[1.5px] bg-[#CFC6B4]"
+                                className="absolute left-[7px] top-[16px] h-[calc(100%-8px)] w-[1.5px] bg-[var(--border-glass-strong)]"
                                 aria-hidden="true"
                               />
                             )}
-                            <span className="relative z-10 mt-1 h-4 w-4 shrink-0 rounded-full border-2 border-[#0D213D] bg-[#EFE5C8]" />
+                            <span className="relative z-10 mt-1 h-4 w-4 shrink-0 rounded-full border-2 border-[var(--brand-sky)] bg-[var(--brand-gold-soft)]" />
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0D213D]">
-                                  {formatActionLabel(log.action)}
-                                </span>
-                              </div>
-                              <div className="mt-1 text-[12px] font-semibold text-[#182230]">
+                              <span className="inline-block rounded-full border border-[var(--border-glass-strong)] bg-[var(--glass-recessed)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-primary)]">
+                                {formatActionLabel(log.action)}
+                              </span>
+                              <div className="mt-1 text-[12px] font-semibold text-[var(--ink-primary)]">
                                 {log.actor?.fullName ?? "System"}
                                 {log.actor?.role && (
-                                  <span className="ml-1.5 font-normal text-[#4F5B6B]">
+                                  <span className="ml-1.5 font-normal text-[var(--ink-secondary)]">
                                     ({getRoleLabel(log.actor.role)})
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-0.5 flex items-center gap-1 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                              <div className="mt-0.5 flex items-center gap-1 font-mono text-[10.5px] text-[var(--ink-muted)] tabular-nums">
                                 <Clock className="h-3 w-3" />
                                 {formatDateTime(log.createdAt)}
                               </div>
                               {log.metadata &&
                                 Object.keys(log.metadata).length > 0 && (
-                                  <div className="mt-1.5 rounded border border-[#CFC6B4] bg-[#EFEAE0]/80 px-2.5 py-1.5 font-mono text-[10.5px] text-[#4F5B6B]">
+                                  <div className="glass-recessed mt-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[10.5px] text-[var(--ink-secondary)]">
                                     {Object.entries(log.metadata)
                                       .filter(
                                         ([k]) =>
@@ -942,7 +952,7 @@ function ObservationDetailContent() {
                                       .slice(0, 3)
                                       .map(([k, v]) => (
                                         <div key={k} className="truncate">
-                                          <span className="text-[#182230]">
+                                          <span className="font-semibold text-[var(--ink-primary)]">
                                             {k}:
                                           </span>{" "}
                                           {String(v)}
@@ -956,7 +966,7 @@ function ObservationDetailContent() {
                       </ol>
                     )}
                   </div>
-                </section>
+                </GlassCard>
               </div>
             </div>
           </>
@@ -970,10 +980,10 @@ export default function ObservationDetailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#E8E2D5] p-6 space-y-5">
-          <div className="h-10 w-80 rounded parchment-skeleton" />
-          <div className="h-40 rounded-md border border-[#CFC6B4] parchment-skeleton" />
-          <div className="h-72 rounded-md border border-[#CFC6B4] parchment-skeleton" />
+        <div className="min-h-screen space-y-5 p-6">
+          <div className="h-10 w-80 rounded-xl skeleton-parchment" />
+          <div className="h-44 rounded-2xl border border-[var(--border-glass)] skeleton-parchment" />
+          <div className="h-72 rounded-2xl border border-[var(--border-glass)] skeleton-parchment" />
         </div>
       }
     >

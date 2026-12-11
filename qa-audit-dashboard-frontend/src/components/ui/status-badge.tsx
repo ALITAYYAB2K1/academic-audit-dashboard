@@ -14,21 +14,25 @@ import {
 type BadgeVariant = "sage" | "ochre" | "crimson" | "brass" | "navy" | "neutral";
 
 const VARIANT_STYLES: Record<BadgeVariant, string> = {
-  sage: "bg-[#DCE8E0] text-[#284436] border-[#3E6250]/35",
-  ochre: "bg-[#F3E6CC] text-[#7D490E] border-[#9A5B13]/35",
-  crimson: "bg-[#F0DADA] text-[#8B2626] border-[#A63232]/40",
-  brass: "bg-[#EFE5C8] text-[#7A5907] border-[#B8860B]/40",
-  navy: "bg-[#0D213D] text-[#F4F0E6] border-[#163156]",
-  neutral: "bg-[#E2DACB] text-[#4F5B6B] border-[#CFC6B4]",
+  sage: "bg-[var(--status-ok-soft)] text-[var(--status-ok)] border-[color-mix(in_srgb,var(--status-ok)_28%,transparent)]",
+  ochre:
+    "bg-[var(--status-warn-soft)] text-[var(--status-warn)] border-[color-mix(in_srgb,var(--status-warn)_28%,transparent)]",
+  crimson:
+    "bg-[var(--status-danger-soft)] text-[var(--status-danger)] border-[color-mix(in_srgb,var(--status-danger)_32%,transparent)]",
+  brass:
+    "bg-[var(--brand-gold-soft)] text-[var(--brand-gold)] border-[color-mix(in_srgb,var(--brand-gold)_32%,transparent)]",
+  navy: "bg-[var(--brand-sky-soft)] text-[var(--brand-navy)] dark:text-[var(--brand-sky)] border-[color-mix(in_srgb,var(--brand-sky)_30%,transparent)]",
+  neutral:
+    "bg-[var(--glass-recessed)] text-[var(--ink-secondary)] border-[var(--border-glass-strong)]",
 };
 
 const DOT_STYLES: Record<BadgeVariant, string> = {
-  sage: "bg-[#3E6250]",
-  ochre: "bg-[#9A5B13]",
-  crimson: "bg-[#A63232]",
-  brass: "bg-[#B8860B]",
-  navy: "bg-[#EFE5C8]",
-  neutral: "bg-[#4F5B6B]",
+  sage: "bg-[var(--status-ok)]",
+  ochre: "bg-[var(--status-warn)]",
+  crimson: "bg-[var(--status-danger)]",
+  brass: "bg-[var(--brand-gold)]",
+  navy: "bg-[var(--brand-sky)]",
+  neutral: "bg-[var(--ink-muted)]",
 };
 
 interface BaseBadgeProps {
@@ -49,7 +53,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold leading-4 tracking-[0.03em] whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold leading-4 tracking-[0.02em] whitespace-nowrap",
         mono && "font-mono tabular-nums",
         VARIANT_STYLES[variant],
         className
@@ -57,7 +61,10 @@ export function StatusBadge({
     >
       {showDot && (
         <span
-          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT_STYLES[variant])}
+          className={cn(
+            "h-1.5 w-1.5 shrink-0 rounded-full",
+            DOT_STYLES[variant]
+          )}
         />
       )}
       {label}
@@ -224,7 +231,10 @@ export function EvidenceReviewBadge({
     EvidenceReviewStatus,
     { label: string; variant: BadgeVariant }
   > = {
-    [EvidenceReviewStatus.PENDING]: { label: "Pending Review", variant: "neutral" },
+    [EvidenceReviewStatus.PENDING]: {
+      label: "Pending Review",
+      variant: "neutral",
+    },
     [EvidenceReviewStatus.ACCEPTED]: { label: "Accepted", variant: "sage" },
     [EvidenceReviewStatus.NEEDS_REVISION]: {
       label: "Needs Revision",
