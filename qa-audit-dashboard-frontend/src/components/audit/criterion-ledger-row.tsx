@@ -1,0 +1,691 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  FileText,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { ApiError, apiDownloadBlob, apiRequest } from "@/lib/api";
+import { cn, formatFileSize } from "@/lib/utils";
+import {
+  ChecklistCriterion,
+  CycleStatus,
+  ObservationSeverity,
+  RatingValue,
+  UserRole,
+} from "@/types/api";
+import {
+  ObservationStatusBadge,
+  RatingBadge,
+  SeverityBadge,
+} from "@/components/ui/status-badge";
+
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const RATING_OPTIONS: {
+  value: RatingValue;
+  label: string;
+  activeClass: string;
+}[] = [
+  {
+    value: RatingValue.COMPLIANT,
+    label: "Compliant",
+    activeClass: "bg-[#3E6250] text-[#F4F0E6] border-[#3E6250]",
+  },
+  {
+    value: RatingValue.PARTIALLY_COMPLIANT,
+    label: "Partial",
+    activeClass: "bg-[#9A5B13] text-[#F4F0E6] border-[#9A5B13]",
+  },
+  {
+    value: RatingValue.NON_COMPLIANT,
+    label: "Non-Comp",
+    activeClass: "bg-[#A63232] text-[#F4F0E6] border-[#A63232]",
+  },
+  {
+    value: RatingValue.NA,
+    label: "N.A.",
+    activeClass: "bg-[#4F5B6B] text-[#F4F0E6] border-[#4F5B6B]",
+  },
+];
+
+interface CriterionLedgerRowProps {
+  cycleId: string;
+  departmentId: string;
+  cycleStatus: CycleStatus;
+  criterion: ChecklistCriterion;
+  userRole: UserRole;
+  userDepartmentId: string | null;
+}
+
+export function CriterionLedgerRow({
+  cycleId,
+  departmentId,
+  cycleStatus,
+  criterion,
+  userRole,
+  userDepartmentId,
+}: CriterionLedgerRowProps) {
+  const queryClient = useQueryClient();
+  const isCycleActive = cycleStatus === CycleStatus.ACTIVE;
+
+  const canUploadEvidence =
+    userRole === UserRole.DEPT_FOCAL_PERSON &&
+    userDepartmentId === departmentId &&
+    isCycleActive;
+
+  const canDeleteEvidence =
+    userRole === UserRole.QA_ADMIN ||
+    (userRole === UserRole.DEPT_FOCAL_PERSON &&
+      userDepartmentId === departmentId &&
+      isCycleActive);
+
+  const canScoreAndObserve = userRole === UserRole.AUDITOR && isCycleActive;
+
+  // Rating local state
+  const [selectedRating, setSelectedRating] = useState<RatingValue | "">(
+    criterion.rating?.rating ?? ""
+  );
+  const [remarks, setRemarks] = useState<string>(
+    criterion.rating?.remarks ?? ""
+  );
+
+  // Evidence Upload Modal state
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [notes, setNotes] = useState("");
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  // Log Observation Modal state
+  const [obsOpen, setObsOpen] = useState(false);
+  const [obsSeverity, setObsSeverity] = useState<ObservationSeverity>(
+    ObservationSeverity.MINOR_NC
+  );
+  const [obsTitle, setObsTitle] = useState("");
+  const [obsDescription, setObsDescription] = useState("");
+
+  const invalidateChecklist = () => {
+    void queryClient.invalidateQueries({
+      queryKey: ["checklist", cycleId, departmentId],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+  };
+
+  const saveRatingMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("/api/ratings", {
+        method: "PUT",
+        body: {
+          cycleId,
+          departmentId,
+          criterionId: criterion.id,
+          rating: selectedRating,
+          remarks: remarks.trim() || undefined,
+        },
+      }),
+    onSuccess: () => {
+      toast.success(`Rating saved for ${criterion.code}.`);
+      invalidateChecklist();
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to save rating."
+      );
+    },
+  });
+
+  const uploadEvidenceMutation = useMutation({
+    mutationFn: () => {
+      const formData = new FormData();
+      if (!file) throw new Error("No file selected");
+      formData.append("file", file);
+      formData.append("cycleId", cycleId);
+      formData.append("criterionId", criterion.id);
+      if (notes.trim()) {
+        formData.append("notes", notes.trim());
+      }
+      return apiRequest("/api/evidence", {
+        method: "POST",
+        body: formData,
+      });
+    },
+    onSuccess: () => {
+      toast.success(`Evidence uploaded for ${criterion.code}.`);
+      setUploadOpen(false);
+      setFile(null);
+      setNotes("");
+      setFileError(null);
+      invalidateChecklist();
+    },
+    onError: (err) => {
+      const msg =
+        err instanceof ApiError ? err.message : "Failed to upload evidence.";
+      setFileError(msg);
+      toast.error(msg);
+    },
+  });
+
+  const deleteEvidenceMutation = useMutation({
+    mutationFn: (evidenceId: string) =>
+      apiRequest(`/api/evidence/${evidenceId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast.success("Evidence file deleted.");
+      invalidateChecklist();
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to delete evidence."
+      );
+    },
+  });
+
+  const createObsMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("/api/observations", {
+        method: "POST",
+        body: {
+          cycleId,
+          departmentId,
+          criterionId: criterion.id,
+          severity: obsSeverity,
+          title: obsTitle.trim(),
+          description: obsDescription.trim(),
+        },
+      }),
+    onSuccess: () => {
+      toast.success(`Observation logged against ${criterion.code}.`);
+      setObsOpen(false);
+      setObsTitle("");
+      setObsDescription("");
+      setObsSeverity(ObservationSeverity.MINOR_NC);
+      invalidateChecklist();
+      void queryClient.invalidateQueries({ queryKey: ["observations"] });
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to log observation."
+      );
+    },
+  });
+
+  async function handleDownload(evidenceId: string, fileName: string) {
+    try {
+      await apiDownloadBlob(`/api/evidence/${evidenceId}/download`, fileName);
+      toast.success(`Downloaded ${fileName}`);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to download file."
+      );
+    }
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setFileError(null);
+    const chosen = e.target.files?.[0] ?? null;
+    if (!chosen) {
+      setFile(null);
+      return;
+    }
+    if (chosen.size > MAX_UPLOAD_BYTES) {
+      setFile(null);
+      setFileError(
+        `File exceeds 5 MB limit (${formatFileSize(chosen.size)} selected).`
+      );
+      return;
+    }
+    setFile(chosen);
+  }
+
+  function handleUploadSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) {
+      setFileError("Please select a file (.pdf, .png, .jpg, .jpeg, .docx).");
+      return;
+    }
+    uploadEvidenceMutation.mutate();
+  }
+
+  function handleObsSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!obsTitle.trim() || !obsDescription.trim()) {
+      toast.error("Provide both an observation title and description.");
+      return;
+    }
+    createObsMutation.mutate();
+  }
+
+  return (
+    <article className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
+      <div className="grid grid-cols-1 divide-y divide-[#CFC6B4] lg:grid-cols-[30%_32%_38%] lg:divide-x lg:divide-y-0">
+        {/* Column 1: Criterion Specification (30%) */}
+        <div className="p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[#0D213D]">
+              {criterion.code}
+            </span>
+            <span className="rounded border border-[#B8860B]/35 bg-[#EFE5C8]/75 px-2 py-0.5 text-[10.5px] font-semibold text-[#7A5907]">
+              {criterion.category}
+            </span>
+          </div>
+          <h3 className="mt-2.5 text-[14px] font-semibold leading-snug text-[#182230]">
+            {criterion.title}
+          </h3>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-[#4F5B6B]">
+            {criterion.description}
+          </p>
+        </div>
+
+        {/* Column 2: Departmental Evidence Vault (32%) */}
+        <div className="flex flex-col justify-between p-4">
+          <div>
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#4F5B6B]">
+                Evidence Vault ({criterion.evidences.length})
+              </span>
+            </div>
+
+            {criterion.evidences.length === 0 ? (
+              <div className="rounded border border-dashed border-[#CFC6B4] bg-[#EFEAE0]/60 px-3 py-4 text-center text-[11.5px] text-[#4F5B6B]">
+                No evidence documents uploaded yet.
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {criterion.evidences.map((ev) => (
+                  <li
+                    key={ev.id}
+                    className="flex items-start justify-between gap-2 rounded border border-[#CFC6B4] bg-[#EFEAE0]/80 px-2.5 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5 shrink-0 text-[#0D213D]" />
+                        <span
+                          className="truncate text-[12px] font-semibold text-[#182230]"
+                          title={ev.fileName}
+                        >
+                          {ev.fileName}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                        <span>{formatFileSize(ev.sizeBytes)}</span>
+                        {ev.uploadedBy && (
+                          <>
+                            <span>·</span>
+                            <span className="truncate font-sans">
+                              {ev.uploadedBy.fullName}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      {ev.notes && (
+                        <p className="mt-1 text-[11px] italic text-[#4F5B6B]">
+                          {ev.notes}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleDownload(ev.id, ev.fileName)}
+                        title="Download evidence"
+                        className="rounded border border-[#CFC6B4] bg-[#F4F0E6] p-1.5 text-[#0D213D] transition-colors hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6] cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                      {canDeleteEvidence && (
+                        <button
+                          type="button"
+                          disabled={deleteEvidenceMutation.isPending}
+                          onClick={() => deleteEvidenceMutation.mutate(ev.id)}
+                          title="Delete evidence"
+                          className="rounded border border-[#A63232]/35 bg-[#F0DADA]/65 p-1.5 text-[#8B2626] transition-colors hover:bg-[#A63232] hover:text-[#F4F0E6] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {canUploadEvidence && (
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded border border-dashed border-[#0D213D]/55 bg-[#EFEAE0] px-3 py-2 text-[12px] font-semibold text-[#0D213D] transition-colors hover:border-[#0D213D] hover:bg-[#EFE5C8]/65 cursor-pointer"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload Evidence (.pdf, .docx, image)
+            </button>
+          )}
+        </div>
+
+        {/* Column 3: Auditor Evaluation & Findings (38%) */}
+        <div className="flex flex-col justify-between p-4">
+          <div>
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#4F5B6B]">
+                Auditor Evaluation
+              </span>
+              {criterion.rating ? (
+                <RatingBadge rating={criterion.rating.rating} />
+              ) : (
+                <span className="font-mono text-[10.5px] text-[#4F5B6B]">
+                  UNRATED
+                </span>
+              )}
+            </div>
+
+            {canScoreAndObserve ? (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {RATING_OPTIONS.map((opt) => {
+                    const active = selectedRating === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSelectedRating(opt.value)}
+                        className={cn(
+                          "rounded border px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 cursor-pointer",
+                          active
+                            ? opt.activeClass
+                            : "border-[#CFC6B4] bg-[#EFEAE0] text-[#182230] hover:border-[#B5AA95]"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    placeholder="Auditor verification remarks (optional)..."
+                    className="min-w-0 flex-1 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-2.5 py-1.5 text-[12px] text-[#182230] placeholder:text-[#4F5B6B]/65 focus:border-[#0D213D] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={!selectedRating || saveRatingMutation.isPending}
+                    onClick={() => saveRatingMutation.mutate()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded bg-[#0D213D] px-3 py-1.5 text-[12px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#163156] disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
+                  >
+                    <Check className="h-3.5 w-3.5 text-[#D4A017]" />
+                    {saveRatingMutation.isPending ? "Saving..." : "Save Rating"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded border border-[#CFC6B4] bg-[#E2DACB]/45 px-3 py-2.5 text-[12px] text-[#4F5B6B]">
+                {criterion.rating?.remarks ? (
+                  <p className="text-[#182230]">{criterion.rating.remarks}</p>
+                ) : (
+                  <span>
+                    {criterion.rating
+                      ? "Rated with no additional remarks."
+                      : "Pending lead auditor evaluation."}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Findings Bar */}
+          <div className="mt-4 border-t border-[#CFC6B4] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#4F5B6B]">
+                Linked Findings ({criterion.observations.length})
+              </span>
+              {canScoreAndObserve && (
+                <button
+                  type="button"
+                  onClick={() => setObsOpen(true)}
+                  className="inline-flex items-center gap-1 rounded border border-[#A63232]/45 bg-[#F0DADA]/70 px-2 py-1 text-[11px] font-semibold text-[#8B2626] transition-colors hover:bg-[#A63232] hover:text-[#F4F0E6] cursor-pointer"
+                >
+                  <Plus className="h-3 w-3" />
+                  Log Observation
+                </button>
+              )}
+            </div>
+
+            {criterion.observations.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {criterion.observations.map((obs) => (
+                  <Link
+                    key={obs.id}
+                    href={`/observations/${obs.id}`}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-2 py-1 text-[11.5px] transition-colors hover:border-[#0D213D] hover:bg-[#EFE5C8]/65"
+                  >
+                    <SeverityBadge
+                      severity={obs.severity}
+                      className="px-1.5 py-0 text-[9.5px]"
+                    />
+                    <span className="truncate font-medium text-[#182230]">
+                      {obs.title}
+                    </span>
+                    <ObservationStatusBadge
+                      status={obs.status}
+                      className="px-1.5 py-0 text-[9.5px]"
+                    />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Upload Evidence Modal */}
+      {uploadOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D213D]/60 p-4">
+          <div className="w-full max-w-md rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
+            <div className="flex items-center justify-between border-b border-[#CFC6B4] bg-[#E2DACB]/65 px-5 py-3.5">
+              <div>
+                <h3 className="font-serif text-[18px] font-semibold text-[#182230]">
+                  Upload Evidence — {criterion.code}
+                </h3>
+                <p className="text-[11.5px] text-[#4F5B6B]">
+                  Allowed: PDF, PNG, JPG, JPEG, DOCX (max 5 MB)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUploadOpen(false)}
+                className="rounded p-1 text-[#4F5B6B] hover:bg-[#E2DACB] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUploadSubmit} className="space-y-4 p-5">
+              {fileError && (
+                <div className="rounded border border-[#A63232]/40 bg-[#F0DADA] px-3 py-2 text-[12px] text-[#8B2626]">
+                  {fileError}
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 block text-[12px] font-semibold text-[#182230]">
+                  Evidence Document
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.docx"
+                  onChange={handleFileChange}
+                  className="w-full rounded border border-dashed border-[#B5AA95] bg-[#EFEAE0] px-3 py-2.5 text-[12.5px] text-[#182230] file:mr-3 file:rounded file:border-0 file:bg-[#0D213D] file:px-2.5 file:py-1 file:text-[11.5px] file:font-semibold file:text-[#F4F0E6]"
+                />
+                {file && (
+                  <p className="mt-1 font-mono text-[11px] text-[#3E6250] tabular-nums">
+                    Selected: {file.name} ({formatFileSize(file.size)})
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                  Contextual Notes (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g., Signed Fall 2026 moderation checklist for BSCS core courses"
+                  className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[12.5px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-[#CFC6B4] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setUploadOpen(false)}
+                  className="rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3.5 py-2 text-[12.5px] font-semibold text-[#182230] hover:bg-[#E2DACB] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!file || uploadEvidenceMutation.isPending}
+                  className="inline-flex items-center gap-1.5 rounded bg-[#0D213D] px-4 py-2 text-[12.5px] font-semibold text-[#F4F0E6] hover:bg-[#163156] disabled:opacity-55 cursor-pointer"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[#D4A017]" />
+                  {uploadEvidenceMutation.isPending ? "Uploading..." : "Upload"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Log Observation Modal */}
+      {obsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D213D]/60 p-4">
+          <div className="w-full max-w-lg rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
+            <div className="flex items-center justify-between border-b border-[#CFC6B4] bg-[#E2DACB]/65 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-[#A63232]" />
+                <h3 className="font-serif text-[18px] font-semibold text-[#182230]">
+                  Log Audit Observation — {criterion.code}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setObsOpen(false)}
+                className="rounded p-1 text-[#4F5B6B] hover:bg-[#E2DACB] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleObsSubmit} className="space-y-4 p-5">
+              <div>
+                <label className="mb-1.5 block text-[12px] font-semibold text-[#182230]">
+                  Severity Classification
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      {
+                        val: ObservationSeverity.MAJOR_NC,
+                        label: "Major NC",
+                        active:
+                          "border-[#A63232] bg-[#F0DADA] text-[#8B2626]",
+                      },
+                      {
+                        val: ObservationSeverity.MINOR_NC,
+                        label: "Minor NC",
+                        active:
+                          "border-[#9A5B13] bg-[#F3E6CC] text-[#7D490E]",
+                      },
+                      {
+                        val: ObservationSeverity.OFI,
+                        label: "OFI",
+                        active:
+                          "border-[#B8860B] bg-[#EFE5C8] text-[#7A5907]",
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.val}
+                      type="button"
+                      onClick={() => setObsSeverity(item.val)}
+                      className={cn(
+                        "rounded border px-3 py-2 text-[12px] font-semibold transition-colors cursor-pointer",
+                        obsSeverity === item.val
+                          ? item.active
+                          : "border-[#CFC6B4] bg-[#EFEAE0] text-[#4F5B6B]"
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                  Observation Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={obsTitle}
+                  onChange={(e) => setObsTitle(e.target.value)}
+                  placeholder="e.g., Missing CLO-to-PLO attainment sheets in 4 core courses"
+                  className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[13px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                  Objective Finding Description
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={obsDescription}
+                  onChange={(e) => setObsDescription(e.target.value)}
+                  placeholder="Document exact audit evidence gap, affected courses/records, and HEC requirement reference..."
+                  className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[13px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-[#CFC6B4] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setObsOpen(false)}
+                  className="rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3.5 py-2 text-[12.5px] font-semibold text-[#182230] hover:bg-[#E2DACB] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createObsMutation.isPending}
+                  className="inline-flex items-center gap-1.5 rounded bg-[#0D213D] px-4 py-2 text-[12.5px] font-semibold text-[#F4F0E6] hover:bg-[#163156] disabled:opacity-55 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[#D4A017]" />
+                  {createObsMutation.isPending
+                    ? "Logging..."
+                    : "Log Observation"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}

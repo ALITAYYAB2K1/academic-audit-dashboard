@@ -303,3 +303,52 @@ export interface AuditLog {
     role: UserRole;
   };
 }
+
+export interface ComplianceStats {
+  compliancePercent: number;
+  compliantCount: number;
+  partiallyCompliantCount: number;
+  nonCompliantCount: number;
+  naCount: number;
+  applicableCount: number;
+  totalRated: number;
+}
+
+export interface ChecklistCriterion extends Criterion {
+  evidences: Evidence[];
+  rating: CriterionRating | null;
+  observations: (Omit<Observation, "department" | "criterion" | "isOverdue"> & {
+    auditor: { id: string; fullName: string; email: string };
+    cap: CorrectiveActionPlan | null;
+  })[];
+}
+
+export interface ChecklistResponse {
+  cycle: {
+    id: string;
+    title: string;
+    academicTerm: string;
+    startDate: string;
+    endDate: string;
+    status: CycleStatus;
+  };
+  department: {
+    id: string;
+    code: string;
+    name: string;
+    faculty: string;
+  };
+  compliance: ComplianceStats;
+  criteria: ChecklistCriterion[];
+}
+
+export interface ObservationDetail extends Observation {
+  criterion: {
+    id: string;
+    code: string;
+    category: string;
+    title: string;
+    description: string;
+  };
+  auditLogs: AuditLog[];
+}
