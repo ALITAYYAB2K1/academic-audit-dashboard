@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import PDFDocument from 'pdfkit';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
+import { FileSecurityService } from '../common/services/file-security.service';
 import {
   ObservationStatus,
   RatingSource,
@@ -27,7 +28,10 @@ import {
 function escapeCsvField(
   value: string | number | boolean | null | undefined,
 ): string {
-  const str = value === null || value === undefined ? '' : String(value);
+  let str = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -54,6 +58,7 @@ export class ReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    private readonly fileSecurity: FileSecurityService,
   ) {
     this.uploadDir = path.resolve(
       this.configService.get<string>('UPLOAD_DIR') ?? './uploads',
@@ -61,7 +66,7 @@ export class ReportsService {
   }
 
   private resolveSafeFilePath(storedName: string): string {
-    return path.join(this.uploadDir, path.basename(storedName));
+    return this.fileSecurity.safeResolvePath(this.uploadDir, storedName);
   }
 
   private async loadCycleReportData(
@@ -646,7 +651,7 @@ export class ReportsService {
       const diskPath = this.resolveSafeFilePath(ev.storedName);
 
       if (fs.existsSync(diskPath)) {
-        const fileBuf = fs.readFileSync(diskPath);
+        const fileBuf = this.fileSecurity.readDecryptedBuffer(diskPath);
         archive.append(fileBuf, { name: entryName });
         manifestFiles.push({
           archivePath: entryName,
@@ -671,7 +676,7 @@ export class ReportsService {
         const entryName = `03_CAP_Closure_Proof/${obsShort}/${sanitizeFileSlug(capEv.fileName)}`;
         const diskPath = this.resolveSafeFilePath(capEv.storedName);
         if (fs.existsSync(diskPath)) {
-          const fileBuf = fs.readFileSync(diskPath);
+          const fileBuf = this.fileSecurity.readDecryptedBuffer(diskPath);
           archive.append(fileBuf, { name: entryName });
           manifestFiles.push({
             archivePath: entryName,

@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   StreamableFile,
   UploadedFile,
   UseGuards,
@@ -21,6 +22,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -86,7 +88,10 @@ export class EvidenceController {
   download(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: RequestUser,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     return this.evidenceService.download(id, user);
   }
 

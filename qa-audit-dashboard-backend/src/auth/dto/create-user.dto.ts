@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -16,10 +17,19 @@ export class CreateUserDto {
   @MaxLength(255)
   email: string;
 
-  @ApiProperty({ example: 'Password123!', minLength: 8 })
+  @ApiProperty({
+    example: 'StrongPass123!',
+    minLength: 10,
+    description:
+      'Minimum 10 characters with uppercase, lowercase, digit, and special character',
+  })
   @IsString()
-  @MinLength(8)
+  @MinLength(10)
   @MaxLength(128)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/, {
+    message:
+      'Password must contain at least one uppercase letter, one lowercase letter, one digit, and one special character',
+  })
   password: string;
 
   @ApiProperty({ example: 'Dr. Tariq Mehmood' })

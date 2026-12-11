@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
+import { FileSecurityService } from '../common/services/file-security.service';
 import {
   ALLOWED_EVIDENCE_MIME_TYPES,
   MAX_EVIDENCE_SIZE_BYTES,
@@ -45,6 +46,7 @@ export class ObservationsService {
     private readonly auditLogService: AuditLogService,
     @Optional() private readonly configService?: ConfigService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
+    @Optional() private readonly fileSecurity?: FileSecurityService,
   ) {
     this.uploadDir = path.resolve(
       this.configService?.get<string>('UPLOAD_DIR') ??
@@ -65,6 +67,9 @@ export class ObservationsService {
   }
 
   private resolveSafeFilePath(storedName: string): string {
+    if (this.fileSecurity) {
+      return this.fileSecurity.safeResolvePath(this.uploadDir, storedName);
+    }
     return path.join(this.uploadDir, path.basename(storedName));
   }
 
@@ -603,6 +608,8 @@ export class ObservationsService {
         );
       }
 
+      this.fileSecurity?.verifyMagicBytes(file.path, file.mimetype);
+
       const observation = await this.prisma.observation.findUnique({
         where: { id: observationId },
         include: { cap: true },
@@ -662,6 +669,8 @@ export class ObservationsService {
           },
           tx,
         );
+
+        this.fileSecurity?.encryptFileInPlace(file.path);
 
         return capEv;
       });
@@ -730,7 +739,18 @@ export class ObservationsService {
       throw new NotFoundException('CAP evidence file not found on storage');
     }
 
-    const sanitizedName = capEv.fileName.replace(/["\r\n]/g, '_');
+    const sanitizedName = this.fileSecurity
+      ? this.fileSecurity.sanitizeDownloadFilename(capEv.fileName)
+      : capEv.fileName.replace(/["\r\n]/g, '_');
+
+    if (this.fileSecurity) {
+      const buffer = this.fileSecurity.readDecryptedBuffer(filePath);
+      return new StreamableFile(buffer, {
+        type: capEv.mimeType,
+        disposition: `attachment; filename="${sanitizedName}"`,
+      });
+    }
+
     const stream = fs.createReadStream(filePath);
 
     return new StreamableFile(stream, {

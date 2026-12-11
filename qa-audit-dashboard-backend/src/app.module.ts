@@ -44,7 +44,12 @@ import { TemplatesModule } from './templates/templates.module';
               return crypto.randomUUID();
             },
             redact: {
-              paths: ['req.headers.authorization', 'req.body.password'],
+              paths: [
+                'req.headers.authorization',
+                'req.headers.cookie',
+                'res.headers["set-cookie"]',
+                'req.body.password',
+              ],
               censor: '[REDACTED]',
             },
             transport:
@@ -61,12 +66,24 @@ import { TemplatesModule } from './templates/templates.module';
         };
       },
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 120,
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const isTest = configService.get<string>('NODE_ENV') === 'test';
+        return [
+          {
+            name: 'short',
+            ttl: 10_000,
+            limit: isTest ? 1000 : 25,
+          },
+          {
+            name: 'medium',
+            ttl: 60_000,
+            limit: isTest ? 5000 : 120,
+          },
+        ];
       },
-    ]),
+    }),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     PrismaModule,

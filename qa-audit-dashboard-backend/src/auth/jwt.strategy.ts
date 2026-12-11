@@ -11,6 +11,7 @@ export interface JwtPayload {
   role: string;
   campusId?: string | null;
   departmentId?: string | null;
+  tokenVersion?: number;
 }
 
 @Injectable()
@@ -37,11 +38,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         campusId: true,
         departmentId: true,
         isActive: true,
+        tokenVersion: true,
       },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('User account is inactive or not found');
+    }
+
+    if (
+      typeof payload.tokenVersion !== 'number' ||
+      user.tokenVersion !== payload.tokenVersion
+    ) {
+      throw new UnauthorizedException('Session has been revoked');
     }
 
     return {

@@ -10,7 +10,12 @@ import React, {
 } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { apiRequest, getStoredToken, setStoredToken } from "@/lib/api";
+import {
+  apiRequest,
+  getAccessToken,
+  refreshSession,
+  setAccessToken,
+} from "@/lib/api";
 import type { LoginResponse, User } from "@/types/api";
 
 interface AuthContextValue {
@@ -33,23 +38,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const refreshUser = useCallback(async () => {
-    const stored = getStoredToken();
-    if (!stored) {
-      setToken(null);
-      setUser(null);
-      setIsLoading(false);
-      return;
-    }
-
     try {
-      const me = await apiRequest<User>("/api/auth/me", {
-        token: stored,
-        skipAuthRedirect: true,
-      });
-      setToken(stored);
-      setUser(me);
+      const current = getAccessToken();
+      if (current) {
+        const me = await apiRequest<User>("/api/auth/me", {
+          skipAuthRedirect: true,
+        });
+        setToken(getAccessToken());
+        setUser(me);
+        return;
+      }
+
+      const refreshed = await refreshSession();
+      if (refreshed) {
+        setToken(refreshed.accessToken);
+        setUser(refreshed.user);
+      } else {
+        setToken(null);
+        setUser(null);
+      }
     } catch {
-      setStoredToken(null);
+      setAccessToken(null);
       setToken(null);
       setUser(null);
     } finally {
@@ -61,28 +70,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
 
     const hydrate = async () => {
-      const stored = getStoredToken();
-      if (!stored) {
-        if (active) {
+      try {
+        const refreshed = await refreshSession();
+        if (!active) return;
+        if (refreshed) {
+          setToken(refreshed.accessToken);
+          setUser(refreshed.user);
+        } else {
           setToken(null);
           setUser(null);
-          setIsLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const me = await apiRequest<User>("/api/auth/me", {
-          token: stored,
-          skipAuthRedirect: true,
-        });
-        if (active) {
-          setToken(stored);
-          setUser(me);
         }
       } catch {
-        setStoredToken(null);
         if (active) {
+          setAccessToken(null);
           setToken(null);
           setUser(null);
         }
@@ -106,9 +106,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: { email, password },
         token: null,
         skipAuthRedirect: true,
+        skipRefreshRetry: true,
       });
 
-      setStoredToken(response.accessToken);
+      setAccessToken(response.accessToken);
       setToken(response.accessToken);
       setUser(response.user);
       queryClient.clear();
@@ -118,7 +119,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    setStoredToken(null);
+    void apiRequest("/api/auth/logout", {
+      method: "POST",
+      token: null,
+      skipAuthRedirect: true,
+      skipRefreshRetry: true,
+    }).catch(() => undefined);
+
+    setAccessToken(null);
     setToken(null);
     setUser(null);
     queryClient.clear();

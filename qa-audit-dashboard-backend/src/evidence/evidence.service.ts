@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
+import { FileSecurityService } from '../common/services/file-security.service';
 import {
   CycleStatus,
   EvidenceReviewStatus,
@@ -41,6 +42,7 @@ export class EvidenceService implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly auditLogService: AuditLogService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly fileSecurity: FileSecurityService,
   ) {
     this.uploadDir = path.resolve(
       this.configService.get<string>('UPLOAD_DIR') ?? './uploads',
@@ -63,8 +65,7 @@ export class EvidenceService implements OnModuleInit {
   }
 
   private resolveSafeFilePath(storedName: string): string {
-    const safeName = path.basename(storedName);
-    return path.join(this.uploadDir, safeName);
+    return this.fileSecurity.safeResolvePath(this.uploadDir, storedName);
   }
 
   async upload(
@@ -88,6 +89,8 @@ export class EvidenceService implements OnModuleInit {
           'Unsupported file type. Allowed types: PDF, PNG, JPEG, DOCX',
         );
       }
+
+      this.fileSecurity.verifyMagicBytes(file.path, file.mimetype);
 
       if (!user.departmentId) {
         throw new ForbiddenException(
@@ -190,6 +193,8 @@ export class EvidenceService implements OnModuleInit {
           },
           tx,
         );
+
+        this.fileSecurity.encryptFileInPlace(file.path);
 
         return evidence;
       });
@@ -318,10 +323,12 @@ export class EvidenceService implements OnModuleInit {
       throw new NotFoundException('Evidence file not found on storage');
     }
 
-    const sanitizedName = evidence.fileName.replace(/["\r\n]/g, '_');
-    const stream = fs.createReadStream(filePath);
+    const sanitizedName = this.fileSecurity.sanitizeDownloadFilename(
+      evidence.fileName,
+    );
+    const buffer = this.fileSecurity.readDecryptedBuffer(filePath);
 
-    return new StreamableFile(stream, {
+    return new StreamableFile(buffer, {
       type: evidence.mimeType,
       disposition: `attachment; filename="${sanitizedName}"`,
     });

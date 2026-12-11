@@ -17,7 +17,7 @@ ENV DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholde
 RUN npx prisma generate
 RUN npm run build
 
-# Stage 2: Production Runtime
+# Stage 2: Production Runtime (Non-Root)
 FROM node:24-alpine AS runner
 
 WORKDIR /app
@@ -34,7 +34,9 @@ RUN npm ci --omit=dev && npm install --no-save prisma@7.10.1
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/src/generated ./src/generated
 
-RUN mkdir -p /app/uploads
+RUN mkdir -p /app/uploads && chown -R node:node /app
+
+USER node
 
 EXPOSE 4000
 

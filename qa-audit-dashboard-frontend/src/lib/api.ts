@@ -1,8 +1,14 @@
+import type { LoginResponse } from "@/types/api";
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
   "http://localhost:4000";
 
-export const AUTH_TOKEN_KEY = "bu_qa_audit_token";
+const LEGACY_TOKEN_KEY = "bu_qa_audit_token";
+
+// In-memory short-lived access JWT (never persisted to localStorage)
+let memoryAccessToken: string | null = null;
+let inflightRefresh: Promise<LoginResponse | null> | null = null;
 
 export class ApiError extends Error {
   status: number;
@@ -16,30 +22,56 @@ export class ApiError extends Error {
   }
 }
 
-export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(AUTH_TOKEN_KEY);
-  } catch {
-    return null;
+export function getAccessToken(): string | null {
+  return memoryAccessToken;
+}
+
+export function setAccessToken(token: string | null): void {
+  memoryAccessToken = token;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
   }
 }
 
-export function setStoredToken(token: string | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (token) {
-      window.localStorage.setItem(AUTH_TOKEN_KEY, token);
-    } else {
-      window.localStorage.removeItem(AUTH_TOKEN_KEY);
-    }
-  } catch {
-    // Ignore storage quota / privacy mode failures
+export async function refreshSession(): Promise<LoginResponse | null> {
+  if (inflightRefresh) {
+    return inflightRefresh;
   }
+
+  inflightRefresh = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        setAccessToken(null);
+        return null;
+      }
+      const data = (await res.json()) as LoginResponse;
+      if (data?.accessToken) {
+        setAccessToken(data.accessToken);
+        return data;
+      }
+      setAccessToken(null);
+      return null;
+    } catch {
+      setAccessToken(null);
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+
+  return inflightRefresh;
 }
 
 function handleUnauthorized(skipRedirect?: boolean) {
-  setStoredToken(null);
+  setAccessToken(null);
   if (
     !skipRedirect &&
     typeof window !== "undefined" &&
@@ -70,6 +102,15 @@ export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   params?: Record<string, string | number | boolean | undefined | null>;
   token?: string | null;
   skipAuthRedirect?: boolean;
+  skipRefreshRetry?: boolean;
+}
+
+function isAuthEndpoint(path: string): boolean {
+  return (
+    path.includes("/api/auth/login") ||
+    path.includes("/api/auth/refresh") ||
+    path.includes("/api/auth/logout")
+  );
 }
 
 export async function apiRequest<T>(
@@ -82,38 +123,55 @@ export async function apiRequest<T>(
     token,
     headers: customHeaders,
     skipAuthRedirect,
+    skipRefreshRetry,
     ...rest
   } = options;
 
-  const authToken = token !== undefined ? token : getStoredToken();
-  const headers = new Headers(customHeaders);
-
-  if (authToken) {
-    headers.set("Authorization", `Bearer ${authToken}`);
-  }
-
-  let requestBody: BodyInit | undefined;
-  if (body instanceof FormData) {
-    // Do NOT set Content-Type manually so browser injects multipart boundary
-    requestBody = body;
-  } else if (body !== undefined && body !== null) {
-    if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
+  const execute = async (bearerToken: string | null) => {
+    const headers = new Headers(customHeaders);
+    if (bearerToken) {
+      headers.set("Authorization", `Bearer ${bearerToken}`);
     }
-    requestBody = JSON.stringify(body);
-  }
 
-  const response = await fetch(buildUrl(path, params), {
-    ...rest,
-    headers,
-    body: requestBody,
-  });
+    let requestBody: BodyInit | undefined;
+    if (body instanceof FormData) {
+      requestBody = body;
+    } else if (body !== undefined && body !== null) {
+      if (!headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      requestBody = JSON.stringify(body);
+    }
+
+    return fetch(buildUrl(path, params), {
+      ...rest,
+      credentials: "include",
+      headers,
+      body: requestBody,
+    });
+  };
+
+  const initialToken = token !== undefined ? token : getAccessToken();
+  let response = await execute(initialToken);
+
+  if (
+    response.status === 401 &&
+    !skipRefreshRetry &&
+    !isAuthEndpoint(path)
+  ) {
+    const refreshed = await refreshSession();
+    if (refreshed?.accessToken) {
+      response = await execute(refreshed.accessToken);
+    }
+  }
 
   if (response.status === 401) {
     handleUnauthorized(skipAuthRedirect);
     let message = "Session expired. Please sign in again.";
     try {
-      const errData = (await response.json()) as { message?: string | string[] };
+      const errData = (await response.json()) as {
+        message?: string | string[];
+      };
       if (errData?.message) {
         message = Array.isArray(errData.message)
           ? errData.message.join(", ")
@@ -164,19 +222,36 @@ export async function apiDownloadBlob(
   fallbackFileName: string,
   options: Omit<ApiRequestOptions, "body"> = {}
 ): Promise<void> {
-  const { params, token, headers: customHeaders, skipAuthRedirect, ...rest } =
-    options;
+  const {
+    params,
+    token,
+    headers: customHeaders,
+    skipAuthRedirect,
+    skipRefreshRetry,
+    ...rest
+  } = options;
 
-  const authToken = token !== undefined ? token : getStoredToken();
-  const headers = new Headers(customHeaders);
-  if (authToken) {
-    headers.set("Authorization", `Bearer ${authToken}`);
+  const execute = async (bearerToken: string | null) => {
+    const headers = new Headers(customHeaders);
+    if (bearerToken) {
+      headers.set("Authorization", `Bearer ${bearerToken}`);
+    }
+    return fetch(buildUrl(path, params), {
+      ...rest,
+      credentials: "include",
+      headers,
+    });
+  };
+
+  const initialToken = token !== undefined ? token : getAccessToken();
+  let response = await execute(initialToken);
+
+  if (response.status === 401 && !skipRefreshRetry) {
+    const refreshed = await refreshSession();
+    if (refreshed?.accessToken) {
+      response = await execute(refreshed.accessToken);
+    }
   }
-
-  const response = await fetch(buildUrl(path, params), {
-    ...rest,
-    headers,
-  });
 
   if (response.status === 401) {
     handleUnauthorized(skipAuthRedirect);
@@ -186,7 +261,9 @@ export async function apiDownloadBlob(
   if (!response.ok) {
     let message = `Download failed (${response.status})`;
     try {
-      const errData = (await response.json()) as { message?: string | string[] };
+      const errData = (await response.json()) as {
+        message?: string | string[];
+      };
       if (errData?.message) {
         message = Array.isArray(errData.message)
           ? errData.message.join(", ")
