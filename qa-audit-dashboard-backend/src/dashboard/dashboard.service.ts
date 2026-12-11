@@ -8,6 +8,7 @@ import {
   CycleStatus,
   ObservationSeverity,
   ObservationStatus,
+  RatingSource,
   RatingValue,
   UserRole,
 } from '../generated/prisma/client';
@@ -166,7 +167,11 @@ export class DashboardService {
         },
       }),
       this.prisma.criterionRating.findMany({
-        where: { cycleId: cycle.id, ...deptIdFilter },
+        where: {
+          cycleId: cycle.id,
+          source: RatingSource.AUDITOR_RATING,
+          ...deptIdFilter,
+        },
         select: { departmentId: true, rating: true },
       }),
       this.prisma.observation.findMany({

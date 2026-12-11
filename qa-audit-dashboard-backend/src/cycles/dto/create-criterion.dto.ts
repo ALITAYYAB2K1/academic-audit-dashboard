@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -37,6 +38,19 @@ export class CreateCriterionDto {
   @IsString()
   @IsNotEmpty()
   description: string;
+
+  @ApiPropertyOptional({
+    example: 2,
+    minimum: 1,
+    maximum: 3,
+    default: 1,
+    description: '1=Standard, 2=High, 3=Critical',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(3)
+  weight?: number;
 
   @ApiPropertyOptional({ example: 7, minimum: 0 })
   @IsOptional()

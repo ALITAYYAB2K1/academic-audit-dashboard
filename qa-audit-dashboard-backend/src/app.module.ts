@@ -18,6 +18,7 @@ import { ObservationsModule } from './observations/observations.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RatingsModule } from './ratings/ratings.module';
 import { ReportsModule } from './reports/reports.module';
+import { TemplatesModule } from './templates/templates.module';
 
 @Module({
   imports: [
@@ -69,6 +70,7 @@ import { ReportsModule } from './reports/reports.module';
     AuthModule,
     CampusesModule,
     DepartmentsModule,
+    TemplatesModule,
     CyclesModule,
     EvidenceModule,
     RatingsModule,

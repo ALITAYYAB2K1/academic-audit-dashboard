@@ -8,6 +8,7 @@ import PDFDocument from 'pdfkit';
 import { RequestUser } from '../common/interfaces/request-user.interface';
 import {
   ObservationStatus,
+  RatingSource,
   RatingValue,
   UserRole,
 } from '../generated/prisma/client';
@@ -98,7 +99,11 @@ export class ReportsService {
         select: { id: true, code: true, name: true },
       }),
       this.prisma.criterionRating.findMany({
-        where: { cycleId, ...deptIdWhere },
+        where: {
+          cycleId,
+          source: RatingSource.AUDITOR_RATING,
+          ...deptIdWhere,
+        },
         select: { departmentId: true, rating: true },
       }),
       this.prisma.observation.findMany({

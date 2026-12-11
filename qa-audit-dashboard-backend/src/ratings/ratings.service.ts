@@ -6,7 +6,12 @@ import {
 } from '@nestjs/common';
 import { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
-import { CycleStatus, RatingValue, UserRole } from '../generated/prisma/client';
+import {
+  CycleStatus,
+  RatingSource,
+  RatingValue,
+  UserRole,
+} from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { calculateCompliance } from './compliance.util';
 import { ChecklistQueryDto } from './dto/checklist-query.dto';
@@ -69,14 +74,15 @@ export class RatingsService {
     return this.prisma.$transaction(async (tx) => {
       const rating = await tx.criterionRating.upsert({
         where: {
-          cycleId_departmentId_criterionId: {
+          cycleId_departmentId_criterionId_source: {
             cycleId: dto.cycleId,
             departmentId: dto.departmentId,
             criterionId: dto.criterionId,
+            source: RatingSource.AUDITOR_RATING,
           },
         },
         update: {
-          auditorId: user.userId,
+          ratedById: user.userId,
           rating: dto.rating,
           remarks: dto.remarks?.trim() ?? null,
         },
@@ -84,14 +90,15 @@ export class RatingsService {
           cycleId: dto.cycleId,
           departmentId: dto.departmentId,
           criterionId: dto.criterionId,
-          auditorId: user.userId,
+          ratedById: user.userId,
+          source: RatingSource.AUDITOR_RATING,
           rating: dto.rating,
           remarks: dto.remarks?.trim() ?? null,
         },
         include: {
           criterion: { select: { id: true, code: true, title: true } },
           department: { select: { id: true, code: true, name: true } },
-          auditor: { select: { id: true, fullName: true, email: true } },
+          ratedBy: { select: { id: true, fullName: true, email: true } },
         },
       });
 
@@ -196,6 +203,7 @@ export class RatingsService {
       this.prisma.criterionRating.findMany({
         where: {
           cycleId: query.cycleId,
+          source: RatingSource.AUDITOR_RATING,
           ...(departmentIds !== undefined
             ? { departmentId: { in: departmentIds } }
             : {}),
@@ -338,7 +346,7 @@ export class RatingsService {
             departmentId: query.departmentId,
           },
           include: {
-            auditor: {
+            ratedBy: {
               select: { id: true, fullName: true, email: true },
             },
           },
@@ -364,13 +372,17 @@ export class RatingsService {
 
     const ratingValues: RatingValue[] = [];
     const formattedCriteria = criteria.map(({ ratings, ...criterion }) => {
-      const rating = ratings[0] ?? null;
-      if (rating) {
-        ratingValues.push(rating.rating);
+      const auditorRating =
+        ratings.find((r) => r.source === RatingSource.AUDITOR_RATING) ?? null;
+      const selfAssessment =
+        ratings.find((r) => r.source === RatingSource.SELF_ASSESSMENT) ?? null;
+      if (auditorRating) {
+        ratingValues.push(auditorRating.rating);
       }
       return {
         ...criterion,
-        rating,
+        rating: auditorRating,
+        selfAssessment,
       };
     });
 

@@ -7,8 +7,15 @@ import {
 } from '@nestjs/common';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
-import { CycleStatus, Prisma, UserRole } from '../generated/prisma/client';
+import {
+  CycleStatus,
+  ObservationStatus,
+  Prisma,
+  UserRole,
+} from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CarryForwardDto } from './dto/carry-forward.dto';
+import { CloneTemplateDto } from './dto/clone-template.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { CreateCriterionDto } from './dto/create-criterion.dto';
 import { CreateCycleDto } from './dto/create-cycle.dto';
@@ -405,6 +412,7 @@ export class CyclesService {
           category: dto.category.trim(),
           title: dto.title.trim(),
           description: dto.description.trim(),
+          weight: dto.weight ?? 1,
           sortOrder: dto.sortOrder ?? 0,
         },
       });
@@ -507,7 +515,13 @@ export class CyclesService {
       }),
       this.prisma.user.findUnique({
         where: { id: dto.auditorId },
-        select: { id: true, role: true, isActive: true, email: true },
+        select: {
+          id: true,
+          role: true,
+          isActive: true,
+          email: true,
+          departmentId: true,
+        },
       }),
     ]);
 
@@ -548,6 +562,13 @@ export class CyclesService {
 
     if (!auditor.isActive) {
       throw new BadRequestException('Assigned auditor account is inactive');
+    }
+
+    // Conflict-of-Interest Guard
+    if (auditor.departmentId && auditor.departmentId === dto.departmentId) {
+      throw new BadRequestException(
+        'Conflict of interest: an auditor cannot be assigned to their own home department',
+      );
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -648,5 +669,224 @@ export class CyclesService {
     });
 
     return { deleted: true, id: assignmentId };
+  }
+
+  async cloneTemplate(
+    cycleId: string,
+    dto: CloneTemplateDto,
+    user: RequestUser,
+  ) {
+    const [cycle, template] = await Promise.all([
+      this.prisma.auditCycle.findUnique({
+        where: { id: cycleId },
+        select: { id: true, campusId: true },
+      }),
+      this.prisma.checklistTemplate.findUnique({
+        where: { id: dto.templateId },
+        include: {
+          items: { orderBy: { sortOrder: 'asc' } },
+        },
+      }),
+    ]);
+
+    if (!cycle) {
+      throw new NotFoundException(`Audit cycle with ID "${cycleId}" not found`);
+    }
+    this.assertCanMutateCycle(cycle, user);
+
+    if (!template) {
+      throw new NotFoundException(
+        `Checklist template with ID "${dto.templateId}" not found`,
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existingCriteria = await tx.criterion.findMany({
+        where: { cycleId },
+        select: { code: true },
+      });
+      const existingCodes = new Set(existingCriteria.map((c) => c.code));
+
+      const toInsert = template.items.filter(
+        (item) => !existingCodes.has(item.code),
+      );
+      const skippedCount = template.items.length - toInsert.length;
+
+      const createdCriteria = [];
+      for (const item of toInsert) {
+        const created = await tx.criterion.create({
+          data: {
+            cycleId,
+            code: item.code,
+            category: item.category,
+            title: item.title,
+            description: item.description,
+            weight: item.weight,
+            sortOrder: item.sortOrder,
+          },
+        });
+        createdCriteria.push(created);
+      }
+
+      await this.auditLogService.log(
+        {
+          actorId: user.userId,
+          action: 'TEMPLATE_CLONED_TO_CYCLE',
+          entityType: 'AuditCycle',
+          entityId: cycleId,
+          metadata: {
+            templateId: template.id,
+            templateCode: template.code,
+            clonedCount: createdCriteria.length,
+            skippedCount,
+          },
+        },
+        tx,
+      );
+
+      return {
+        templateCode: template.code,
+        clonedCount: createdCriteria.length,
+        skippedCount,
+        criteria: createdCriteria,
+      };
+    });
+  }
+
+  async carryForward(
+    targetCycleId: string,
+    dto: CarryForwardDto,
+    user: RequestUser,
+  ) {
+    if (targetCycleId === dto.sourceCycleId) {
+      throw new BadRequestException(
+        'sourceCycleId must be different from the target audit cycle',
+      );
+    }
+
+    const [targetCycle, sourceCycle] = await Promise.all([
+      this.prisma.auditCycle.findUnique({
+        where: { id: targetCycleId },
+        select: { id: true, campusId: true },
+      }),
+      this.prisma.auditCycle.findUnique({
+        where: { id: dto.sourceCycleId },
+        select: { id: true, campusId: true, academicTerm: true },
+      }),
+    ]);
+
+    if (!targetCycle) {
+      throw new NotFoundException(
+        `Target audit cycle with ID "${targetCycleId}" not found`,
+      );
+    }
+    this.assertCanMutateCycle(targetCycle, user);
+
+    if (!sourceCycle) {
+      throw new NotFoundException(
+        `Source audit cycle with ID "${dto.sourceCycleId}" not found`,
+      );
+    }
+
+    const unresolvedObs = await this.prisma.observation.findMany({
+      where: {
+        cycleId: dto.sourceCycleId,
+        status: { not: ObservationStatus.VERIFIED_CLOSED },
+        ...(user.role === UserRole.CAMPUS_ADMIN && user.campusId
+          ? { department: { campusId: user.campusId } }
+          : {}),
+      },
+      include: {
+        criterion: true,
+      },
+    });
+
+    return this.prisma.$transaction(async (tx) => {
+      const existingTargetCriteria = await tx.criterion.findMany({
+        where: { cycleId: targetCycleId },
+      });
+      const targetCriterionByCode = new Map(
+        existingTargetCriteria.map((c) => [c.code, c.id]),
+      );
+
+      const alreadyCarried = await tx.observation.findMany({
+        where: {
+          cycleId: targetCycleId,
+          carriedFromObservationId: { not: null },
+        },
+        select: { carriedFromObservationId: true },
+      });
+      const carriedIds = new Set(
+        alreadyCarried
+          .map((o) => o.carriedFromObservationId)
+          .filter((id): id is string => Boolean(id)),
+      );
+
+      let carriedCount = 0;
+      let skippedCount = 0;
+
+      for (const srcObs of unresolvedObs) {
+        if (carriedIds.has(srcObs.id)) {
+          skippedCount++;
+          continue;
+        }
+
+        let targetCriterionId = targetCriterionByCode.get(srcObs.criterion.code);
+        if (!targetCriterionId) {
+          const createdCrit = await tx.criterion.create({
+            data: {
+              cycleId: targetCycleId,
+              code: srcObs.criterion.code,
+              category: srcObs.criterion.category,
+              title: srcObs.criterion.title,
+              description: srcObs.criterion.description,
+              weight: srcObs.criterion.weight,
+              sortOrder: srcObs.criterion.sortOrder,
+            },
+          });
+          targetCriterionId = createdCrit.id;
+          targetCriterionByCode.set(srcObs.criterion.code, createdCrit.id);
+        }
+
+        await tx.observation.create({
+          data: {
+            cycleId: targetCycleId,
+            departmentId: srcObs.departmentId,
+            programId: srcObs.programId,
+            criterionId: targetCriterionId,
+            auditorId: srcObs.auditorId,
+            carriedFromObservationId: srcObs.id,
+            severity: srcObs.severity,
+            title: srcObs.title,
+            description: srcObs.description,
+            status: ObservationStatus.OPEN,
+          },
+        });
+        carriedCount++;
+      }
+
+      await this.auditLogService.log(
+        {
+          actorId: user.userId,
+          action: 'OBSERVATIONS_CARRIED_FORWARD',
+          entityType: 'AuditCycle',
+          entityId: targetCycleId,
+          metadata: {
+            sourceCycleId: dto.sourceCycleId,
+            sourceTerm: sourceCycle.academicTerm,
+            carriedCount,
+            skippedCount,
+          },
+        },
+        tx,
+      );
+
+      return {
+        sourceCycleId: dto.sourceCycleId,
+        targetCycleId,
+        carriedCount,
+        skippedCount,
+      };
+    });
   }
 }

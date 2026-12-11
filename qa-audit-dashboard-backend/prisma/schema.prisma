@@ -44,6 +44,21 @@ enum RatingValue {
   @@map("rating_value")
 }
 
+enum RatingSource {
+  SELF_ASSESSMENT
+  AUDITOR_RATING
+
+  @@map("rating_source")
+}
+
+enum EvidenceReviewStatus {
+  PENDING
+  ACCEPTED
+  NEEDS_REVISION
+
+  @@map("evidence_review_status")
+}
+
 enum ObservationSeverity {
   MAJOR_NC
   MINOR_NC
@@ -68,6 +83,19 @@ enum CapStatus {
   REJECTED
 
   @@map("cap_status")
+}
+
+enum NotificationType {
+  AUDITOR_ASSIGNED
+  OBSERVATION_LOGGED
+  CAP_SUBMITTED
+  CAP_REOPENED
+  CAP_CLOSED
+  CAP_DUE_SOON
+  CAP_OVERDUE_ESCALATED
+  EVIDENCE_REVIEWED
+
+  @@map("notification_type")
 }
 
 model Campus {
@@ -143,19 +171,57 @@ model User {
 
   campus              Campus?                @relation(fields: [campusId], references: [id], onDelete: SetNull)
   department          Department?            @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdTemplates    ChecklistTemplate[]    @relation("TemplateCreator")
   createdCycles       AuditCycle[]           @relation("CycleCreator")
   auditorAssignments  AuditAssignment[]      @relation("AssignedAuditor")
   uploadedEvidences   Evidence[]             @relation("EvidenceUploader")
-  givenRatings        CriterionRating[]      @relation("RatingAuditor")
+  reviewedEvidences   Evidence[]             @relation("EvidenceReviewer")
+  givenRatings        CriterionRating[]      @relation("RatingActor")
   createdObservations Observation[]          @relation("ObservationAuditor")
   submittedCaps       CorrectiveActionPlan[] @relation("CapSubmitter")
   verifiedCaps        CorrectiveActionPlan[] @relation("CapVerifier")
+  uploadedCapEvidence CapEvidence[]          @relation("CapEvidenceUploader")
+  notifications       Notification[]
   auditLogs           AuditLog[]
 
   @@index([role])
   @@index([campusId])
   @@index([departmentId])
   @@map("users")
+}
+
+model ChecklistTemplate {
+  id                String   @id @default(uuid()) @db.Uuid
+  code              String   @unique @db.VarChar(40)
+  name              String   @db.VarChar(180)
+  accreditationBody String   @map("accreditation_body") @db.VarChar(80)
+  description       String   @db.Text
+  isSystem          Boolean  @default(false) @map("is_system")
+  createdById       String?  @map("created_by_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  createdBy User?               @relation("TemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  items     TemplateCriterion[]
+
+  @@map("checklist_templates")
+}
+
+model TemplateCriterion {
+  id          String @id @default(uuid()) @db.Uuid
+  templateId  String @map("template_id") @db.Uuid
+  code        String @db.VarChar(30)
+  category    String @db.VarChar(100)
+  title       String @db.VarChar(255)
+  description String @db.Text
+  weight      Int    @default(1)
+  sortOrder   Int    @default(0) @map("sort_order")
+
+  template ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, code])
+  @@index([templateId, sortOrder])
+  @@map("template_criteria")
 }
 
 model AuditCycle {
@@ -207,6 +273,7 @@ model Criterion {
   category    String   @db.VarChar(100)
   title       String   @db.VarChar(255)
   description String   @db.Text
+  weight      Int      @default(1)
   sortOrder   Int      @default(0) @map("sort_order")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -221,75 +288,87 @@ model Criterion {
 }
 
 model Evidence {
-  id           String   @id @default(uuid()) @db.Uuid
-  cycleId      String   @map("cycle_id") @db.Uuid
-  departmentId String   @map("department_id") @db.Uuid
-  programId    String?  @map("program_id") @db.Uuid
-  criterionId  String   @map("criterion_id") @db.Uuid
-  uploadedById String   @map("uploaded_by_id") @db.Uuid
-  fileName     String   @map("file_name") @db.VarChar(255)
-  storedName   String   @unique @map("stored_name") @db.VarChar(255)
-  mimeType     String   @map("mime_type") @db.VarChar(100)
-  sizeBytes    Int      @map("size_bytes")
-  notes        String?  @db.Text
-  uploadedAt   DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+  id            String               @id @default(uuid()) @db.Uuid
+  cycleId       String               @map("cycle_id") @db.Uuid
+  departmentId  String               @map("department_id") @db.Uuid
+  programId     String?              @map("program_id") @db.Uuid
+  criterionId   String               @map("criterion_id") @db.Uuid
+  uploadedById  String               @map("uploaded_by_id") @db.Uuid
+  fileName      String               @map("file_name") @db.VarChar(255)
+  storedName    String               @unique @map("stored_name") @db.VarChar(255)
+  mimeType      String               @map("mime_type") @db.VarChar(100)
+  sizeBytes     Int                  @map("size_bytes")
+  version       Int                  @default(1)
+  notes         String?              @db.Text
+  reviewStatus  EvidenceReviewStatus @default(PENDING) @map("review_status")
+  reviewRemarks String?              @map("review_remarks") @db.Text
+  reviewedById  String?              @map("reviewed_by_id") @db.Uuid
+  reviewedAt    DateTime?            @map("reviewed_at") @db.Timestamptz
+  uploadedAt    DateTime             @default(now()) @map("uploaded_at") @db.Timestamptz
 
   cycle      AuditCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   program    Program?   @relation(fields: [programId], references: [id], onDelete: SetNull)
   criterion  Criterion  @relation(fields: [criterionId], references: [id], onDelete: Cascade)
   uploadedBy User       @relation("EvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  reviewedBy User?      @relation("EvidenceReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([cycleId, departmentId, criterionId])
   @@index([programId])
+  @@index([reviewStatus])
   @@map("evidences")
 }
 
 model CriterionRating {
-  id           String      @id @default(uuid()) @db.Uuid
-  cycleId      String      @map("cycle_id") @db.Uuid
-  departmentId String      @map("department_id") @db.Uuid
-  criterionId  String      @map("criterion_id") @db.Uuid
-  auditorId    String      @map("auditor_id") @db.Uuid
+  id           String       @id @default(uuid()) @db.Uuid
+  cycleId      String       @map("cycle_id") @db.Uuid
+  departmentId String       @map("department_id") @db.Uuid
+  criterionId  String       @map("criterion_id") @db.Uuid
+  ratedById    String       @map("rated_by_id") @db.Uuid
+  source       RatingSource @default(AUDITOR_RATING)
   rating       RatingValue
-  remarks      String?     @db.Text
-  ratedAt      DateTime    @default(now()) @map("rated_at") @db.Timestamptz
-  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  remarks      String?      @db.Text
+  ratedAt      DateTime     @default(now()) @map("rated_at") @db.Timestamptz
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
   cycle      AuditCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   criterion  Criterion  @relation(fields: [criterionId], references: [id], onDelete: Cascade)
-  auditor    User       @relation("RatingAuditor", fields: [auditorId], references: [id], onDelete: Restrict)
+  ratedBy    User       @relation("RatingActor", fields: [ratedById], references: [id], onDelete: Restrict)
 
-  @@unique([cycleId, departmentId, criterionId])
-  @@index([cycleId, departmentId])
+  @@unique([cycleId, departmentId, criterionId, source])
+  @@index([cycleId, departmentId, source])
   @@map("criterion_ratings")
 }
 
 model Observation {
-  id           String              @id @default(uuid()) @db.Uuid
-  cycleId      String              @map("cycle_id") @db.Uuid
-  departmentId String              @map("department_id") @db.Uuid
-  programId    String?             @map("program_id") @db.Uuid
-  criterionId  String              @map("criterion_id") @db.Uuid
-  auditorId    String              @map("auditor_id") @db.Uuid
-  severity     ObservationSeverity
-  title        String              @db.VarChar(255)
-  description  String              @db.Text
-  status       ObservationStatus   @default(OPEN)
-  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz
-  closedAt     DateTime?           @map("closed_at") @db.Timestamptz
+  id                       String              @id @default(uuid()) @db.Uuid
+  cycleId                  String              @map("cycle_id") @db.Uuid
+  departmentId             String              @map("department_id") @db.Uuid
+  programId                String?             @map("program_id") @db.Uuid
+  criterionId              String              @map("criterion_id") @db.Uuid
+  auditorId                String              @map("auditor_id") @db.Uuid
+  carriedFromObservationId String?             @map("carried_from_observation_id") @db.Uuid
+  severity                 ObservationSeverity
+  title                    String              @db.VarChar(255)
+  description              String              @db.Text
+  status                   ObservationStatus   @default(OPEN)
+  createdAt                DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  closedAt                 DateTime?           @map("closed_at") @db.Timestamptz
 
-  cycle      AuditCycle            @relation(fields: [cycleId], references: [id], onDelete: Cascade)
-  department Department            @relation(fields: [departmentId], references: [id], onDelete: Cascade)
-  program    Program?              @relation(fields: [programId], references: [id], onDelete: SetNull)
-  criterion  Criterion             @relation(fields: [criterionId], references: [id], onDelete: Cascade)
-  auditor    User                  @relation("ObservationAuditor", fields: [auditorId], references: [id], onDelete: Restrict)
-  cap        CorrectiveActionPlan?
+  cycle                  AuditCycle            @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  department             Department            @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  program                Program?              @relation(fields: [programId], references: [id], onDelete: SetNull)
+  criterion              Criterion             @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  auditor                User                  @relation("ObservationAuditor", fields: [auditorId], references: [id], onDelete: Restrict)
+  carriedFromObservation Observation?          @relation("ObservationCarryForward", fields: [carriedFromObservationId], references: [id], onDelete: SetNull)
+  carriedForwardTo       Observation[]         @relation("ObservationCarryForward")
+  cap                    CorrectiveActionPlan?
 
   @@index([cycleId, departmentId, status])
   @@index([programId])
+  @@index([carriedFromObservationId])
   @@index([severity])
   @@map("observations")
 }
@@ -307,15 +386,52 @@ model CorrectiveActionPlan {
   verificationRemarks String?   @map("verification_remarks") @db.Text
   verifiedById        String?   @map("verified_by_id") @db.Uuid
   verifiedAt          DateTime? @map("verified_at") @db.Timestamptz
+  escalatedAt         DateTime? @map("escalated_at") @db.Timestamptz
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  observation Observation @relation(fields: [observationId], references: [id], onDelete: Cascade)
-  submittedBy User        @relation("CapSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
-  verifiedBy  User?       @relation("CapVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  observation Observation   @relation(fields: [observationId], references: [id], onDelete: Cascade)
+  submittedBy User          @relation("CapSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  verifiedBy  User?         @relation("CapVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  evidences   CapEvidence[]
 
   @@index([targetDate, status])
   @@map("corrective_action_plans")
+}
+
+model CapEvidence {
+  id           String   @id @default(uuid()) @db.Uuid
+  capId        String   @map("cap_id") @db.Uuid
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  fileName     String   @map("file_name") @db.VarChar(255)
+  storedName   String   @unique @map("stored_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  notes        String?  @db.Text
+  uploadedAt   DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+
+  cap        CorrectiveActionPlan @relation(fields: [capId], references: [id], onDelete: Cascade)
+  uploadedBy User                 @relation("CapEvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([capId])
+  @@map("cap_evidences")
+}
+
+model Notification {
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  type       NotificationType
+  title      String           @db.VarChar(200)
+  message    String           @db.Text
+  entityType String?          @map("entity_type") @db.VarChar(60)
+  entityId   String?          @map("entity_id") @db.Uuid
+  isRead     Boolean          @default(false) @map("is_read")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
 }
 
 model AuditLog {

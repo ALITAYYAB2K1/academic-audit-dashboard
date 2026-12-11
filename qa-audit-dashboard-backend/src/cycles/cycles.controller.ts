@@ -18,6 +18,8 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { UserRole } from '../generated/prisma/client';
 import { CyclesService } from './cycles.service';
+import { CarryForwardDto } from './dto/carry-forward.dto';
+import { CloneTemplateDto } from './dto/clone-template.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { CreateCriterionDto } from './dto/create-criterion.dto';
 import { CreateCycleDto } from './dto/create-cycle.dto';
@@ -103,6 +105,34 @@ export class CyclesController {
     @CurrentUser() user: RequestUser,
   ) {
     return this.cyclesService.removeCriterion(id, criterionId, user);
+  }
+
+  @Post(':id/clone-template')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiOperation({
+    summary:
+      'Deep-copy weighted criteria from a ChecklistTemplate into this audit cycle',
+  })
+  cloneTemplate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CloneTemplateDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.cyclesService.cloneTemplate(id, dto, user);
+  }
+
+  @Post(':id/carry-forward')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiOperation({
+    summary:
+      'Carry forward unresolved observations from a prior cycle into this cycle (idempotent)',
+  })
+  carryForward(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CarryForwardDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.cyclesService.carryForward(id, dto, user);
   }
 
   @Post(':id/assignments')
