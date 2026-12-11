@@ -31,14 +31,14 @@ describe('RolesGuard', () => {
   it('allows access when the user has a matching role', () => {
     jest
       .spyOn(reflector, 'getAllAndOverride')
-      .mockReturnValue([UserRole.QA_ADMIN, UserRole.AUDITOR]);
+      .mockReturnValue([UserRole.SUPER_ADMIN, UserRole.AUDITOR]);
     expect(guard.canActivate(createMockContext(UserRole.AUDITOR))).toBe(true);
   });
 
   it('throws ForbiddenException when the user role is not allowed', () => {
     jest
       .spyOn(reflector, 'getAllAndOverride')
-      .mockReturnValue([UserRole.QA_ADMIN]);
+      .mockReturnValue([UserRole.SUPER_ADMIN]);
     expect(() =>
       guard.canActivate(createMockContext(UserRole.DEPT_FOCAL_PERSON)),
     ).toThrow(ForbiddenException);

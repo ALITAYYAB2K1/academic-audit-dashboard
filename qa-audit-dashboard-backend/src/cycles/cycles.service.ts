@@ -1,12 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { RequestUser } from '../common/interfaces/request-user.interface';
+import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
-import { CycleStatus, UserRole } from '../generated/prisma/client';
+import { CycleStatus, Prisma, UserRole } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { CreateCriterionDto } from './dto/create-criterion.dto';
@@ -20,6 +21,13 @@ const ALLOWED_STATUS_TRANSITIONS: Record<CycleStatus, CycleStatus | null> = {
   [CycleStatus.ARCHIVED]: null,
 };
 
+const CAMPUS_SELECT = {
+  id: true,
+  code: true,
+  name: true,
+  city: true,
+} as const;
+
 @Injectable()
 export class CyclesService {
   constructor(
@@ -27,14 +35,51 @@ export class CyclesService {
     private readonly auditLogService: AuditLogService,
   ) {}
 
+  private assertCanMutateCycle(
+    cycle: { campusId: string | null },
+    user: RequestUser,
+  ) {
+    if (user.role === UserRole.SUPER_ADMIN) return;
+    if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId || cycle.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin can only modify audit cycles belonging to their own campus',
+        );
+      }
+      return;
+    }
+    throw new ForbiddenException('Insufficient permissions to modify cycle');
+  }
+
+  private buildVisibleCycleWhere(
+    user: RequestUser,
+    status?: CycleStatus,
+  ): Prisma.AuditCycleWhereInput {
+    const andConditions: Prisma.AuditCycleWhereInput[] = [];
+    if (status) {
+      andConditions.push({ status });
+    }
+    if (user.role !== UserRole.SUPER_ADMIN) {
+      if (user.campusId) {
+        andConditions.push({
+          OR: [{ campusId: null }, { campusId: user.campusId }],
+        });
+      } else {
+        andConditions.push({ campusId: null });
+      }
+    }
+    return andConditions.length > 0 ? { AND: andConditions } : {};
+  }
+
   async findAll(user: RequestUser, status?: CycleStatus) {
-    const where = status ? { status } : undefined;
+    const where = this.buildVisibleCycleWhere(user, status);
 
     if (user.role === UserRole.AUDITOR) {
       const cycles = await this.prisma.auditCycle.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         include: {
+          campus: { select: CAMPUS_SELECT },
           _count: {
             select: {
               criteria: true,
@@ -51,6 +96,7 @@ export class CyclesService {
                   code: true,
                   name: true,
                   faculty: true,
+                  campusId: true,
                 },
               },
             },
@@ -70,6 +116,7 @@ export class CyclesService {
           where,
           orderBy: { createdAt: 'desc' },
           include: {
+            campus: { select: CAMPUS_SELECT },
             _count: {
               select: {
                 criteria: true,
@@ -93,6 +140,7 @@ export class CyclesService {
         where,
         orderBy: { createdAt: 'desc' },
         include: {
+          campus: { select: CAMPUS_SELECT },
           _count: {
             select: {
               criteria: true,
@@ -128,6 +176,7 @@ export class CyclesService {
       where,
       orderBy: { createdAt: 'desc' },
       include: {
+        campus: { select: CAMPUS_SELECT },
         _count: {
           select: {
             criteria: true,
@@ -139,10 +188,11 @@ export class CyclesService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user: RequestUser) {
     const cycle = await this.prisma.auditCycle.findUnique({
       where: { id },
       include: {
+        campus: { select: CAMPUS_SELECT },
         createdBy: {
           select: {
             id: true,
@@ -155,6 +205,14 @@ export class CyclesService {
           orderBy: { sortOrder: 'asc' },
         },
         assignments: {
+          where:
+            user.role === UserRole.CAMPUS_ADMIN && user.campusId
+              ? { department: { campusId: user.campusId } }
+              : user.role === UserRole.AUDITOR
+                ? { auditorId: user.userId }
+                : user.role === UserRole.DEPT_FOCAL_PERSON && user.departmentId
+                  ? { departmentId: user.departmentId }
+                  : undefined,
           orderBy: { assignedAt: 'asc' },
           include: {
             department: {
@@ -163,6 +221,8 @@ export class CyclesService {
                 code: true,
                 name: true,
                 faculty: true,
+                campusId: true,
+                campus: { select: { id: true, code: true, name: true } },
               },
             },
             auditor: {
@@ -189,15 +249,52 @@ export class CyclesService {
       throw new NotFoundException(`Audit cycle with ID "${id}" not found`);
     }
 
+    if (
+      user.role === UserRole.CAMPUS_ADMIN &&
+      cycle.campusId !== null &&
+      cycle.campusId !== user.campusId
+    ) {
+      throw new ForbiddenException(
+        'You do not have access to an audit cycle belonging to another campus',
+      );
+    }
+
     return cycle;
   }
 
-  async create(dto: CreateCycleDto, actorId: string) {
+  async create(dto: CreateCycleDto, user: RequestUser) {
     const startDate = new Date(dto.startDate);
     const endDate = new Date(dto.endDate);
 
     if (endDate <= startDate) {
       throw new BadRequestException('endDate must be strictly after startDate');
+    }
+
+    let targetCampusId: string | null = dto.campusId ?? null;
+    if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin account is not linked to any campus',
+        );
+      }
+      if (dto.campusId && dto.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin cannot create an audit cycle for another campus',
+        );
+      }
+      targetCampusId = user.campusId;
+    }
+
+    if (targetCampusId) {
+      const campus = await this.prisma.campus.findUnique({
+        where: { id: targetCampusId },
+        select: { id: true },
+      });
+      if (!campus) {
+        throw new NotFoundException(
+          `Campus with ID "${targetCampusId}" not found`,
+        );
+      }
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -207,19 +304,24 @@ export class CyclesService {
           academicTerm: dto.academicTerm.trim(),
           startDate,
           endDate,
-          createdById: actorId,
+          campusId: targetCampusId,
+          createdById: user.userId,
+        },
+        include: {
+          campus: { select: CAMPUS_SELECT },
         },
       });
 
       await this.auditLogService.log(
         {
-          actorId,
+          actorId: user.userId,
           action: 'CYCLE_CREATED',
           entityType: 'AuditCycle',
           entityId: cycle.id,
           metadata: {
             title: cycle.title,
             academicTerm: cycle.academicTerm,
+            campusId: cycle.campusId,
             status: cycle.status,
           },
         },
@@ -230,7 +332,11 @@ export class CyclesService {
     });
   }
 
-  async updateStatus(id: string, dto: UpdateCycleStatusDto, actorId: string) {
+  async updateStatus(
+    id: string,
+    dto: UpdateCycleStatusDto,
+    user: RequestUser,
+  ) {
     const existing = await this.prisma.auditCycle.findUnique({
       where: { id },
     });
@@ -238,6 +344,8 @@ export class CyclesService {
     if (!existing) {
       throw new NotFoundException(`Audit cycle with ID "${id}" not found`);
     }
+
+    this.assertCanMutateCycle(existing, user);
 
     const allowedNext = ALLOWED_STATUS_TRANSITIONS[existing.status];
     if (allowedNext !== dto.status) {
@@ -257,7 +365,7 @@ export class CyclesService {
 
       await this.auditLogService.log(
         {
-          actorId,
+          actorId: user.userId,
           action: 'CYCLE_STATUS_UPDATED',
           entityType: 'AuditCycle',
           entityId: updated.id,
@@ -276,16 +384,18 @@ export class CyclesService {
   async addCriterion(
     cycleId: string,
     dto: CreateCriterionDto,
-    actorId: string,
+    user: RequestUser,
   ) {
     const cycle = await this.prisma.auditCycle.findUnique({
       where: { id: cycleId },
-      select: { id: true },
+      select: { id: true, campusId: true },
     });
 
     if (!cycle) {
       throw new NotFoundException(`Audit cycle with ID "${cycleId}" not found`);
     }
+
+    this.assertCanMutateCycle(cycle, user);
 
     return this.prisma.$transaction(async (tx) => {
       const criterion = await tx.criterion.create({
@@ -301,7 +411,7 @@ export class CyclesService {
 
       await this.auditLogService.log(
         {
-          actorId,
+          actorId: user.userId,
           action: 'CRITERION_CREATED',
           entityType: 'Criterion',
           entityId: criterion.id,
@@ -321,8 +431,19 @@ export class CyclesService {
   async removeCriterion(
     cycleId: string,
     criterionId: string,
-    actorId: string,
+    user: RequestUser,
   ) {
+    const cycle = await this.prisma.auditCycle.findUnique({
+      where: { id: cycleId },
+      select: { id: true, campusId: true },
+    });
+
+    if (!cycle) {
+      throw new NotFoundException(`Audit cycle with ID "${cycleId}" not found`);
+    }
+
+    this.assertCanMutateCycle(cycle, user);
+
     const criterion = await this.prisma.criterion.findFirst({
       where: { id: criterionId, cycleId },
       include: {
@@ -354,7 +475,7 @@ export class CyclesService {
 
       await this.auditLogService.log(
         {
-          actorId,
+          actorId: user.userId,
           action: 'CRITERION_DELETED',
           entityType: 'Criterion',
           entityId: criterionId,
@@ -373,16 +494,16 @@ export class CyclesService {
   async addAssignment(
     cycleId: string,
     dto: CreateAssignmentDto,
-    actorId: string,
+    user: RequestUser,
   ) {
     const [cycle, department, auditor] = await Promise.all([
       this.prisma.auditCycle.findUnique({
         where: { id: cycleId },
-        select: { id: true },
+        select: { id: true, campusId: true },
       }),
       this.prisma.department.findUnique({
         where: { id: dto.departmentId },
-        select: { id: true, code: true },
+        select: { id: true, code: true, campusId: true },
       }),
       this.prisma.user.findUnique({
         where: { id: dto.auditorId },
@@ -397,6 +518,25 @@ export class CyclesService {
     if (!department) {
       throw new NotFoundException(
         `Department with ID "${dto.departmentId}" not found`,
+      );
+    }
+
+    if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (cycle.campusId !== null && cycle.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin cannot assign auditors in another campus cycle',
+        );
+      }
+      if (department.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin can only assign auditors to departments within their own campus',
+        );
+      }
+    }
+
+    if (cycle.campusId !== null && department.campusId !== cycle.campusId) {
+      throw new BadRequestException(
+        'Target department does not belong to the cycle campus',
       );
     }
 
@@ -424,6 +564,7 @@ export class CyclesService {
               code: true,
               name: true,
               faculty: true,
+              campusId: true,
             },
           },
           auditor: {
@@ -439,7 +580,7 @@ export class CyclesService {
 
       await this.auditLogService.log(
         {
-          actorId,
+          actorId: user.userId,
           action: 'AUDITOR_ASSIGNED',
           entityType: 'AuditAssignment',
           entityId: assignment.id,
@@ -461,15 +602,27 @@ export class CyclesService {
   async removeAssignment(
     cycleId: string,
     assignmentId: string,
-    actorId: string,
+    user: RequestUser,
   ) {
     const assignment = await this.prisma.auditAssignment.findFirst({
       where: { id: assignmentId, cycleId },
+      include: {
+        department: { select: { campusId: true } },
+      },
     });
 
     if (!assignment) {
       throw new NotFoundException(
         `Assignment "${assignmentId}" not found in audit cycle "${cycleId}"`,
+      );
+    }
+
+    if (
+      user.role === UserRole.CAMPUS_ADMIN &&
+      assignment.department.campusId !== user.campusId
+    ) {
+      throw new ForbiddenException(
+        'Campus Admin can only remove assignments in their own campus',
       );
     }
 
@@ -480,7 +633,7 @@ export class CyclesService {
 
       await this.auditLogService.log(
         {
-          actorId,
+          actorId: user.userId,
           action: 'AUDITOR_UNASSIGNED',
           entityType: 'AuditAssignment',
           entityId: assignmentId,

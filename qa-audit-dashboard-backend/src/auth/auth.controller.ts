@@ -17,6 +17,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { UserRole } from '../generated/prisma/client';
 import { AuthService } from './auth.service';
+import { CreateUserDto } from './dto/create-user.dto';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { LoginDto } from './dto/login.dto';
 
@@ -48,12 +49,31 @@ export class AuthController {
 
   @Get('users')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.QA_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'List users with optional role filter (QA_ADMIN only)',
+    summary:
+      'List users with optional role/campus filter (SUPER_ADMIN all campuses; CAMPUS_ADMIN own campus)',
   })
-  listUsers(@Query() query: ListUsersQueryDto) {
-    return this.authService.listUsers(query.role);
+  listUsers(
+    @Query() query: ListUsersQueryDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.authService.listUsers(query, user);
+  }
+
+  @Post('users')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Create a new user (SUPER_ADMIN any campus; CAMPUS_ADMIN only AUDITOR/DEPT_FOCAL_PERSON in own campus)',
+  })
+  createUser(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.authService.createUser(dto, user);
   }
 }

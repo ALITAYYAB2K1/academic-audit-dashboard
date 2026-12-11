@@ -45,6 +45,7 @@ describe('ObservationsService & observation-rules', () => {
     userId: 'focal-1',
     email: 'focal.cs@bu-qa.edu.pk',
     role: UserRole.DEPT_FOCAL_PERSON,
+    campusId: 'campus-e8',
     departmentId: 'dept-cs',
     fullName: 'CS Focal',
   };
@@ -53,6 +54,7 @@ describe('ObservationsService & observation-rules', () => {
     userId: 'auditor-1',
     email: 'auditor@bu-qa.edu.pk',
     role: UserRole.AUDITOR,
+    campusId: 'campus-e8',
     departmentId: null,
     fullName: 'Lead Auditor',
   };

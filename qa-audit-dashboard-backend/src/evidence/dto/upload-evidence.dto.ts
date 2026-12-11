@@ -14,6 +14,14 @@ export class UploadEvidenceDto {
   criterionId: string;
 
   @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Optional degree program UUID belonging to the department',
+  })
+  @IsOptional()
+  @IsUUID()
+  programId?: string;
+
+  @ApiPropertyOptional({
     example: 'Signed course folder checklist for CS-301',
     maxLength: 2000,
   })

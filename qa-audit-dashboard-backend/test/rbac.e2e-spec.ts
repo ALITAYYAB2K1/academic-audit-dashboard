@@ -6,16 +6,17 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
-import { RatingValue } from '../src/generated/prisma/client';
+import { RatingValue, UserRole } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-describe('RBAC & Department Scoping (e2e)', () => {
+describe('Multi-Campus RBAC & Tenant Isolation (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
 
+  let campusAdminE8Token: string;
   let auditorToken: string;
   let focalCsToken: string;
-  let focalSeToken: string;
+  let focalBbaToken: string;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -37,7 +38,10 @@ describe('RBAC & Department Scoping (e2e)', () => {
 
     prisma = app.get(PrismaService);
 
-    const [audRes, csRes, seRes] = await Promise.all([
+    const [e8AdminRes, audRes, csRes, bbaRes] = await Promise.all([
+      request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'admin.isbe8@bu-qa.edu.pk', password: 'Password123!' }),
       request(app.getHttpServer())
         .post('/api/auth/login')
         .send({ email: 'auditor@bu-qa.edu.pk', password: 'Password123!' }),
@@ -46,12 +50,13 @@ describe('RBAC & Department Scoping (e2e)', () => {
         .send({ email: 'focal.cs@bu-qa.edu.pk', password: 'Password123!' }),
       request(app.getHttpServer())
         .post('/api/auth/login')
-        .send({ email: 'focal.se@bu-qa.edu.pk', password: 'Password123!' }),
+        .send({ email: 'focal.bba@bu-qa.edu.pk', password: 'Password123!' }),
     ]);
 
+    campusAdminE8Token = e8AdminRes.body.accessToken;
     auditorToken = audRes.body.accessToken;
     focalCsToken = csRes.body.accessToken;
-    focalSeToken = seRes.body.accessToken;
+    focalBbaToken = bbaRes.body.accessToken;
   });
 
   afterAll(async () => {
@@ -79,8 +84,8 @@ describe('RBAC & Department Scoping (e2e)', () => {
     const cycle = await prisma.auditCycle.findFirstOrThrow({
       include: { criteria: { take: 1 } },
     });
-    const csDept = await prisma.department.findUniqueOrThrow({
-      where: { code: 'CS' },
+    const csDept = await prisma.department.findFirstOrThrow({
+      where: { code: 'CS', campus: { code: 'ISB-E8' } },
     });
 
     await request(app.getHttpServer())
@@ -95,9 +100,9 @@ describe('RBAC & Department Scoping (e2e)', () => {
       .expect(403);
   });
 
-  it('returns 403 when DEPT_FOCAL_PERSON (SE) attempts to submit a CAP on a CS observation', async () => {
-    const csDept = await prisma.department.findUniqueOrThrow({
-      where: { code: 'CS' },
+  it('returns 403 when DEPT_FOCAL_PERSON (BBA) attempts to submit a CAP on a CS observation', async () => {
+    const csDept = await prisma.department.findFirstOrThrow({
+      where: { code: 'CS', campus: { code: 'ISB-E8' } },
     });
     const csObservation = await prisma.observation.findFirstOrThrow({
       where: { departmentId: csDept.id },
@@ -105,12 +110,60 @@ describe('RBAC & Department Scoping (e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/api/observations/${csObservation.id}/cap`)
-      .set('Authorization', `Bearer ${focalSeToken}`)
+      .set('Authorization', `Bearer ${focalBbaToken}`)
       .send({
         rootCause: 'Cross-department unauthorized attempt',
         correctiveAction: 'Should be blocked with 403',
-        responsiblePerson: 'SE Focal',
+        responsiblePerson: 'BBA Focal',
         targetDate: '2026-12-30T00:00:00Z',
+      })
+      .expect(403);
+  });
+
+  it('returns 403 when CAMPUS_ADMIN (ISB-E8) attempts to create a department in Karachi Campus (KHI)', async () => {
+    const khiCampus = await prisma.campus.findUniqueOrThrow({
+      where: { code: 'KHI' },
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/departments')
+      .set('Authorization', `Bearer ${campusAdminE8Token}`)
+      .send({
+        campusId: khiCampus.id,
+        code: 'CYBER',
+        name: 'Department of Cyber Security',
+        faculty: 'School of Engineering',
+      })
+      .expect(403);
+  });
+
+  it('returns 403 when CAMPUS_ADMIN (ISB-E8) attempts to create a user in Karachi Campus (KHI)', async () => {
+    const khiCampus = await prisma.campus.findUniqueOrThrow({
+      where: { code: 'KHI' },
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/auth/users')
+      .set('Authorization', `Bearer ${campusAdminE8Token}`)
+      .send({
+        email: `unauth.khi.${Date.now()}@bu-qa.edu.pk`,
+        password: 'Password123!',
+        fullName: 'Cross Campus User',
+        role: UserRole.AUDITOR,
+        campusId: khiCampus.id,
+      })
+      .expect(403);
+  });
+
+  it('returns 403 when CAMPUS_ADMIN attempts to create a new Campus (POST /api/campuses)', async () => {
+    await request(app.getHttpServer())
+      .post('/api/campuses')
+      .set('Authorization', `Bearer ${campusAdminE8Token}`)
+      .send({
+        code: 'UNAUTH',
+        name: 'Unauthorized Campus',
+        city: 'Multan',
+        type: 'CAMPUS',
       })
       .expect(403);
   });

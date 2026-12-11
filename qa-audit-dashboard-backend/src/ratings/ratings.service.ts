@@ -163,6 +163,25 @@ export class RatingsService {
       } else {
         departmentIds = assignedIds;
       }
+    } else if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId) {
+        return { cycle, departments: [] };
+      }
+      const campusDepts = await this.prisma.department.findMany({
+        where: { campusId: user.campusId },
+        select: { id: true },
+      });
+      const campusDeptIds = campusDepts.map((d) => d.id);
+      if (query.departmentId) {
+        if (!campusDeptIds.includes(query.departmentId)) {
+          throw new ForbiddenException(
+            'Campus Admin can only view compliance for departments in their own campus',
+          );
+        }
+        departmentIds = [query.departmentId];
+      } else {
+        departmentIds = campusDeptIds;
+      }
     } else if (query.departmentId) {
       departmentIds = [query.departmentId];
     }
@@ -251,7 +270,25 @@ export class RatingsService {
       }),
       this.prisma.department.findUnique({
         where: { id: query.departmentId },
-        select: { id: true, code: true, name: true, faculty: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          faculty: true,
+          campusId: true,
+          campus: { select: { id: true, code: true, name: true } },
+          programs: {
+            where: { isActive: true },
+            orderBy: { code: 'asc' },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              level: true,
+              accreditationBody: true,
+            },
+          },
+        },
       }),
     ]);
 
@@ -267,6 +304,15 @@ export class RatingsService {
       );
     }
 
+    if (
+      user.role === UserRole.CAMPUS_ADMIN &&
+      department.campusId !== user.campusId
+    ) {
+      throw new ForbiddenException(
+        'Campus Admin can only view audit checklists for departments in their own campus',
+      );
+    }
+
     const criteria = await this.prisma.criterion.findMany({
       where: { cycleId: query.cycleId },
       orderBy: { sortOrder: 'asc' },
@@ -278,6 +324,9 @@ export class RatingsService {
           },
           orderBy: { uploadedAt: 'desc' },
           include: {
+            program: {
+              select: { id: true, code: true, name: true, level: true },
+            },
             uploadedBy: {
               select: { id: true, fullName: true, email: true },
             },
@@ -301,6 +350,9 @@ export class RatingsService {
           },
           orderBy: { createdAt: 'desc' },
           include: {
+            program: {
+              select: { id: true, code: true, name: true, level: true },
+            },
             auditor: {
               select: { id: true, fullName: true, email: true },
             },

@@ -9,11 +9,21 @@ datasource db {
 }
 
 enum UserRole {
-  QA_ADMIN
+  SUPER_ADMIN
+  CAMPUS_ADMIN
   AUDITOR
   DEPT_FOCAL_PERSON
 
   @@map("user_role")
+}
+
+enum ProgramLevel {
+  UNDERGRADUATE
+  GRADUATE
+  POSTGRADUATE
+  DIPLOMA
+
+  @@map("program_level")
 }
 
 enum CycleStatus {
@@ -60,34 +70,78 @@ enum CapStatus {
   @@map("cap_status")
 }
 
-model Department {
+model Campus {
   id        String   @id @default(uuid()) @db.Uuid
   code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(180)
+  city      String   @db.VarChar(80)
+  type      String   @default("CAMPUS") @db.VarChar(50)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  departments Department[]
+  users       User[]
+  cycles      AuditCycle[]
+
+  @@map("campuses")
+}
+
+model Department {
+  id        String   @id @default(uuid()) @db.Uuid
+  campusId  String   @map("campus_id") @db.Uuid
+  code      String   @db.VarChar(20)
   name      String   @db.VarChar(150)
   faculty   String   @db.VarChar(150)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
+  campus       Campus            @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  programs     Program[]
   users        User[]
   assignments  AuditAssignment[]
   evidences    Evidence[]
   ratings      CriterionRating[]
   observations Observation[]
 
+  @@unique([campusId, code])
+  @@index([campusId])
   @@map("departments")
 }
 
-model User {
-  id           String      @id @default(uuid()) @db.Uuid
-  email        String      @unique @db.VarChar(255)
-  passwordHash String      @map("password_hash") @db.VarChar(255)
-  fullName     String      @map("full_name") @db.VarChar(150)
-  role         UserRole
-  departmentId String?     @map("department_id") @db.Uuid
-  isActive     Boolean     @default(true) @map("is_active")
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+model Program {
+  id                String       @id @default(uuid()) @db.Uuid
+  departmentId      String       @map("department_id") @db.Uuid
+  code              String       @db.VarChar(30)
+  name              String       @db.VarChar(180)
+  level             ProgramLevel
+  accreditationBody String?      @map("accreditation_body") @db.VarChar(80)
+  isActive          Boolean      @default(true) @map("is_active")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
+  department   Department    @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  evidences    Evidence[]
+  observations Observation[]
+
+  @@unique([departmentId, code])
+  @@index([departmentId])
+  @@map("programs")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  fullName     String   @map("full_name") @db.VarChar(150)
+  role         UserRole
+  campusId     String?  @map("campus_id") @db.Uuid
+  departmentId String?  @map("department_id") @db.Uuid
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  campus              Campus?                @relation(fields: [campusId], references: [id], onDelete: SetNull)
   department          Department?            @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   createdCycles       AuditCycle[]           @relation("CycleCreator")
   auditorAssignments  AuditAssignment[]      @relation("AssignedAuditor")
@@ -99,6 +153,7 @@ model User {
   auditLogs           AuditLog[]
 
   @@index([role])
+  @@index([campusId])
   @@index([departmentId])
   @@map("users")
 }
@@ -110,10 +165,12 @@ model AuditCycle {
   startDate    DateTime    @map("start_date") @db.Timestamptz
   endDate      DateTime    @map("end_date") @db.Timestamptz
   status       CycleStatus @default(DRAFT)
+  campusId     String?     @map("campus_id") @db.Uuid
   createdById  String      @map("created_by_id") @db.Uuid
   createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 
+  campus       Campus?           @relation(fields: [campusId], references: [id], onDelete: SetNull)
   createdBy    User              @relation("CycleCreator", fields: [createdById], references: [id], onDelete: Restrict)
   criteria     Criterion[]
   assignments  AuditAssignment[]
@@ -122,6 +179,7 @@ model AuditCycle {
   observations Observation[]
 
   @@index([status])
+  @@index([campusId])
   @@map("audit_cycles")
 }
 
@@ -166,6 +224,7 @@ model Evidence {
   id           String   @id @default(uuid()) @db.Uuid
   cycleId      String   @map("cycle_id") @db.Uuid
   departmentId String   @map("department_id") @db.Uuid
+  programId    String?  @map("program_id") @db.Uuid
   criterionId  String   @map("criterion_id") @db.Uuid
   uploadedById String   @map("uploaded_by_id") @db.Uuid
   fileName     String   @map("file_name") @db.VarChar(255)
@@ -177,10 +236,12 @@ model Evidence {
 
   cycle      AuditCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  program    Program?   @relation(fields: [programId], references: [id], onDelete: SetNull)
   criterion  Criterion  @relation(fields: [criterionId], references: [id], onDelete: Cascade)
   uploadedBy User       @relation("EvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
 
   @@index([cycleId, departmentId, criterionId])
+  @@index([programId])
   @@map("evidences")
 }
 
@@ -209,6 +270,7 @@ model Observation {
   id           String              @id @default(uuid()) @db.Uuid
   cycleId      String              @map("cycle_id") @db.Uuid
   departmentId String              @map("department_id") @db.Uuid
+  programId    String?             @map("program_id") @db.Uuid
   criterionId  String              @map("criterion_id") @db.Uuid
   auditorId    String              @map("auditor_id") @db.Uuid
   severity     ObservationSeverity
@@ -221,11 +283,13 @@ model Observation {
 
   cycle      AuditCycle            @relation(fields: [cycleId], references: [id], onDelete: Cascade)
   department Department            @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  program    Program?              @relation(fields: [programId], references: [id], onDelete: SetNull)
   criterion  Criterion             @relation(fields: [criterionId], references: [id], onDelete: Cascade)
   auditor    User                  @relation("ObservationAuditor", fields: [auditorId], references: [id], onDelete: Restrict)
   cap        CorrectiveActionPlan?
 
   @@index([cycleId, departmentId, status])
+  @@index([programId])
   @@index([severity])
   @@map("observations")
 }

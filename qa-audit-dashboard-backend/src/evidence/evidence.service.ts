@@ -118,11 +118,24 @@ export class EvidenceService implements OnModuleInit {
 
       const departmentId = user.departmentId;
 
+      if (dto.programId) {
+        const program = await this.prisma.program.findFirst({
+          where: { id: dto.programId, departmentId },
+          select: { id: true },
+        });
+        if (!program) {
+          throw new BadRequestException(
+            'Specified program does not belong to your department',
+          );
+        }
+      }
+
       return await this.prisma.$transaction(async (tx) => {
         const evidence = await tx.evidence.create({
           data: {
             cycleId: dto.cycleId,
             departmentId,
+            programId: dto.programId ?? null,
             criterionId: dto.criterionId,
             uploadedById: user.userId,
             fileName: path.basename(file.originalname),
@@ -133,6 +146,7 @@ export class EvidenceService implements OnModuleInit {
           },
           include: {
             department: { select: { id: true, code: true, name: true } },
+            program: { select: { id: true, code: true, name: true, level: true } },
             criterion: { select: { id: true, code: true, title: true } },
             uploadedBy: { select: { id: true, fullName: true, email: true } },
           },
@@ -201,6 +215,24 @@ export class EvidenceService implements OnModuleInit {
       } else {
         where.departmentId = { in: assignedDeptIds };
       }
+    } else if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId) {
+        return [];
+      }
+      if (query.departmentId) {
+        const dept = await this.prisma.department.findUnique({
+          where: { id: query.departmentId },
+          select: { campusId: true },
+        });
+        if (!dept || dept.campusId !== user.campusId) {
+          throw new ForbiddenException(
+            'Campus Admin can only view evidence belonging to their own campus',
+          );
+        }
+        where.departmentId = query.departmentId;
+      } else {
+        where.department = { campusId: user.campusId };
+      }
     } else if (query.departmentId) {
       where.departmentId = query.departmentId;
     }
@@ -210,6 +242,7 @@ export class EvidenceService implements OnModuleInit {
       orderBy: { uploadedAt: 'desc' },
       include: {
         department: { select: { id: true, code: true, name: true } },
+        program: { select: { id: true, code: true, name: true, level: true } },
         criterion: { select: { id: true, code: true, title: true } },
         uploadedBy: { select: { id: true, fullName: true, email: true } },
       },
@@ -219,13 +252,22 @@ export class EvidenceService implements OnModuleInit {
   async download(id: string, user: RequestUser) {
     const evidence = await this.prisma.evidence.findUnique({
       where: { id },
+      include: {
+        department: { select: { campusId: true } },
+      },
     });
 
     if (!evidence) {
       throw new NotFoundException(`Evidence with ID "${id}" not found`);
     }
 
-    if (user.role === UserRole.DEPT_FOCAL_PERSON) {
+    if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId || evidence.department.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin can only download evidence belonging to their own campus',
+        );
+      }
+    } else if (user.role === UserRole.DEPT_FOCAL_PERSON) {
       if (!user.departmentId || evidence.departmentId !== user.departmentId) {
         throw new ForbiddenException(
           'You can only download evidence belonging to your own department',
@@ -269,6 +311,7 @@ export class EvidenceService implements OnModuleInit {
       where: { id },
       include: {
         cycle: { select: { id: true, status: true } },
+        department: { select: { campusId: true } },
       },
     });
 
@@ -276,7 +319,13 @@ export class EvidenceService implements OnModuleInit {
       throw new NotFoundException(`Evidence with ID "${id}" not found`);
     }
 
-    if (user.role === UserRole.DEPT_FOCAL_PERSON) {
+    if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId || evidence.department.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin can only delete evidence belonging to their own campus',
+        );
+      }
+    } else if (user.role === UserRole.DEPT_FOCAL_PERSON) {
       if (!user.departmentId || evidence.departmentId !== user.departmentId) {
         throw new ForbiddenException(
           'You can only delete evidence belonging to your own department',

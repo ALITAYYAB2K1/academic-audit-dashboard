@@ -7,6 +7,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { CampusesModule } from './campuses/campuses.module';
 import { CommonModule } from './common/common.module';
 import { CyclesModule } from './cycles/cycles.module';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -66,6 +67,7 @@ import { ReportsModule } from './reports/reports.module';
     ObservabilityModule,
     CommonModule,
     AuthModule,
+    CampusesModule,
     DepartmentsModule,
     CyclesModule,
     EvidenceModule,

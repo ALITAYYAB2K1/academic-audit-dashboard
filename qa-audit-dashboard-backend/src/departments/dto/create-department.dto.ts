@@ -1,16 +1,31 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class CreateDepartmentDto {
-  @ApiProperty({ example: 'AI', maxLength: 20 })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Target campus UUID (required for SUPER_ADMIN; automatically scoped for CAMPUS_ADMIN)',
+  })
+  @IsOptional()
+  @IsUUID()
+  campusId?: string;
+
+  @ApiProperty({ example: 'CS', maxLength: 20 })
   @IsString()
-  @IsNotEmpty()
+  @MinLength(2)
   @MaxLength(20)
   code: string;
 
-  @ApiProperty({ example: 'Department of Artificial Intelligence', maxLength: 150 })
+  @ApiProperty({ example: 'Department of Computer Science', maxLength: 150 })
   @IsString()
-  @IsNotEmpty()
+  @MinLength(2)
   @MaxLength(150)
   name: string;
 
@@ -19,7 +34,7 @@ export class CreateDepartmentDto {
     maxLength: 150,
   })
   @IsString()
-  @IsNotEmpty()
+  @MinLength(2)
   @MaxLength(150)
   faculty: string;
 }

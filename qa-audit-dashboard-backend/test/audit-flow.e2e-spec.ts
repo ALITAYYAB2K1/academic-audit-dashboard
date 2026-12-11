@@ -73,10 +73,10 @@ describe('Full 7-Stage Audit Lifecycle (e2e)', () => {
     await app.close();
   });
 
-  it('1. logs in as QA_ADMIN, AUDITOR, and DEPT_FOCAL_PERSON (CS)', async () => {
+  it('1. logs in as SUPER_ADMIN, AUDITOR, and DEPT_FOCAL_PERSON (CS)', async () => {
     const adminRes = await request(app.getHttpServer())
       .post('/api/auth/login')
-      .send({ email: 'admin@bu-qa.edu.pk', password: 'Password123!' })
+      .send({ email: 'rector@bu-qa.edu.pk', password: 'Password123!' })
       .expect(200);
     adminToken = adminRes.body.accessToken;
     expect(adminToken).toBeDefined();
@@ -99,7 +99,7 @@ describe('Full 7-Stage Audit Lifecycle (e2e)', () => {
     expect(csDepartmentId).toBeDefined();
   });
 
-  it('2. QA_ADMIN creates cycle, adds 2 criteria, activates cycle, and assigns auditor to CS', async () => {
+  it('2. SUPER_ADMIN creates cycle, adds 2 criteria, activates cycle, and assigns auditor to CS', async () => {
     const cycleRes = await request(app.getHttpServer())
       .post('/api/cycles')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -293,7 +293,7 @@ describe('Full 7-Stage Audit Lifecycle (e2e)', () => {
     expect(closeRes.body.closedAt).toBeTruthy();
   });
 
-  it('10. QA_ADMIN fetches dashboard summary, PDF report, CSV report, /health, and /metrics', async () => {
+  it('10. SUPER_ADMIN fetches dashboard summary, PDF report, CSV report, /health, and /metrics', async () => {
     const summaryRes = await request(app.getHttpServer())
       .get(`/api/dashboard/summary?cycleId=${testCycleId}`)
       .set('Authorization', `Bearer ${adminToken}`)

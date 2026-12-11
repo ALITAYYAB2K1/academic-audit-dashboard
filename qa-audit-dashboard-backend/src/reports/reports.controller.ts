@@ -18,7 +18,7 @@ import { ReportsService } from './reports.service';
 @ApiTags('Reports')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.QA_ADMIN, UserRole.AUDITOR)
+@Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN, UserRole.AUDITOR)
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
@@ -26,7 +26,7 @@ export class ReportsController {
   @Get('cycle/:cycleId/pdf')
   @ApiOperation({
     summary:
-      'Download executive PDF summary report for an audit cycle (QA_ADMIN, AUDITOR)',
+      'Download executive PDF summary report for an audit cycle (SUPER_ADMIN, CAMPUS_ADMIN, AUDITOR)',
   })
   downloadCyclePdf(
     @Param('cycleId', ParseUUIDPipe) cycleId: string,
@@ -38,7 +38,7 @@ export class ReportsController {
   @Get('cycle/:cycleId/csv')
   @ApiOperation({
     summary:
-      'Download RFC-4180 CSV export of observations and CAPs for an audit cycle (QA_ADMIN, AUDITOR)',
+      'Download RFC-4180 CSV export of observations and CAPs for an audit cycle (SUPER_ADMIN, CAMPUS_ADMIN, AUDITOR)',
   })
   downloadCycleCsv(
     @Param('cycleId', ParseUUIDPipe) cycleId: string,

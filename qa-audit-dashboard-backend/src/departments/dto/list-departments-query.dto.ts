@@ -1,12 +1,20 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class ListDepartmentsQueryDto {
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'Filter assigned departments for AUDITOR by audit cycle ID',
+    description: 'Filter departments by campus UUID',
   })
   @IsOptional()
   @IsUUID()
-  cycleId?: string;
+  campusId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Search by department code, name, or faculty',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 }

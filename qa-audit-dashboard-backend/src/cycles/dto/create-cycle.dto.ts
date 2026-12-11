@@ -1,5 +1,12 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsDateString, IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsDateString,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateCycleDto {
   @ApiProperty({
@@ -24,4 +31,13 @@ export class CreateCycleDto {
   @ApiProperty({ example: '2027-03-15T23:59:59Z' })
   @IsDateString()
   endDate: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Optional campus UUID. Null/omitted for SUPER_ADMIN creates a university-wide cycle; CAMPUS_ADMIN is locked to own campus.',
+  })
+  @IsOptional()
+  @IsUUID()
+  campusId?: string;
 }

@@ -1,7 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEnum,
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsUUID,
   MaxLength,
@@ -16,6 +17,14 @@ export class CreateObservationDto {
   @ApiProperty({ format: 'uuid', description: 'Assigned department UUID' })
   @IsUUID()
   departmentId: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Optional degree program UUID belonging to the department',
+  })
+  @IsOptional()
+  @IsUUID()
+  programId?: string;
 
   @ApiProperty({ format: 'uuid', description: 'Criterion UUID' })
   @IsUUID()

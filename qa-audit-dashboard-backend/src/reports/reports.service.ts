@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  StreamableFile,
+} from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { RequestUser } from '../common/interfaces/request-user.interface';
 import {
@@ -41,12 +46,23 @@ export class ReportsService {
         startDate: true,
         endDate: true,
         status: true,
+        campusId: true,
         _count: { select: { criteria: true } },
       },
     });
 
     if (!cycle) {
       throw new NotFoundException(`Audit cycle with ID "${cycleId}" not found`);
+    }
+
+    if (
+      user.role === UserRole.CAMPUS_ADMIN &&
+      cycle.campusId !== null &&
+      cycle.campusId !== user.campusId
+    ) {
+      throw new ForbiddenException(
+        'Campus Admin cannot generate reports for another campus audit cycle',
+      );
     }
 
     let scopedDepartmentIds: string[] | undefined;
@@ -56,6 +72,14 @@ export class ReportsService {
         select: { departmentId: true },
       });
       scopedDepartmentIds = assignments.map((a) => a.departmentId);
+    } else if (user.role === UserRole.CAMPUS_ADMIN) {
+      const campusDepts = user.campusId
+        ? await this.prisma.department.findMany({
+            where: { campusId: user.campusId },
+            select: { id: true },
+          })
+        : [];
+      scopedDepartmentIds = campusDepts.map((d) => d.id);
     }
 
     const deptWhere =
@@ -82,6 +106,7 @@ export class ReportsService {
         orderBy: [{ department: { code: 'asc' } }, { createdAt: 'desc' }],
         include: {
           department: { select: { id: true, code: true, name: true } },
+          program: { select: { id: true, code: true, name: true } },
           criterion: { select: { code: true, title: true } },
           cap: {
             select: {

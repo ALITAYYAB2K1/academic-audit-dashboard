@@ -9,6 +9,8 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
+  campusId?: string | null;
+  departmentId?: string | null;
 }
 
 @Injectable()
@@ -32,6 +34,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         email: true,
         fullName: true,
         role: true,
+        campusId: true,
         departmentId: true,
         isActive: true,
       },
@@ -45,6 +48,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       userId: user.id,
       email: user.email,
       role: user.role,
+      campusId: user.campusId,
       departmentId: user.departmentId,
       fullName: user.fullName,
     };

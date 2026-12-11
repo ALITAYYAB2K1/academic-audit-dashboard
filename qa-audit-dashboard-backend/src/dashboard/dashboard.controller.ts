@@ -22,6 +22,10 @@ export class DashboardController {
     @CurrentUser() user: RequestUser,
     @Query() query: DashboardSummaryQueryDto,
   ) {
-    return this.dashboardService.getSummary(user, query.cycleId);
+    return this.dashboardService.getSummary(
+      user,
+      query.cycleId,
+      query.campusId,
+    );
   }
 }

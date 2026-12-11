@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional } from 'class-validator';
+import { IsEnum, IsOptional, IsUUID } from 'class-validator';
 import { UserRole } from '../../generated/prisma/client';
 
 export class ListUsersQueryDto {
@@ -7,4 +7,12 @@ export class ListUsersQueryDto {
   @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Filter users by campus UUID (SUPER_ADMIN only)',
+  })
+  @IsOptional()
+  @IsUUID()
+  campusId?: string;
 }

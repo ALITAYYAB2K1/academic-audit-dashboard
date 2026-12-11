@@ -10,4 +10,13 @@ export class DashboardSummaryQueryDto {
   @IsOptional()
   @IsUUID()
   cycleId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Optional campus UUID filter (SUPER_ADMIN can toggle All Campuses vs a specific campus)',
+  })
+  @IsOptional()
+  @IsUUID()
+  campusId?: string;
 }

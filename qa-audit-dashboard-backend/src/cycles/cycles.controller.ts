@@ -46,19 +46,25 @@ export class CyclesController {
   @ApiOperation({
     summary: 'Get full audit cycle details including criteria and assignments',
   })
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.cyclesService.findOne(id);
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.cyclesService.findOne(id, user);
   }
 
   @Post()
-  @Roles(UserRole.QA_ADMIN)
-  @ApiOperation({ summary: 'Create a new audit cycle (QA_ADMIN only)' })
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiOperation({
+    summary:
+      'Create a new audit cycle (SUPER_ADMIN university-wide or campus; CAMPUS_ADMIN own campus only)',
+  })
   create(@Body() dto: CreateCycleDto, @CurrentUser() user: RequestUser) {
-    return this.cyclesService.create(dto, user.userId);
+    return this.cyclesService.create(dto, user);
   }
 
   @Patch(':id/status')
-  @Roles(UserRole.QA_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
   @ApiOperation({
     summary:
       'Transition audit cycle lifecycle status (DRAFT -> ACTIVE -> COMPLETED -> ARCHIVED)',
@@ -68,59 +74,62 @@ export class CyclesController {
     @Body() dto: UpdateCycleStatusDto,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.cyclesService.updateStatus(id, dto, user.userId);
+    return this.cyclesService.updateStatus(id, dto, user);
   }
 
   @Post(':id/criteria')
-  @Roles(UserRole.QA_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
   @ApiOperation({
-    summary: 'Add a checklist criterion to an audit cycle (QA_ADMIN only)',
+    summary:
+      'Add a checklist criterion to an audit cycle (SUPER_ADMIN, CAMPUS_ADMIN for own campus cycle)',
   })
   addCriterion(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateCriterionDto,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.cyclesService.addCriterion(id, dto, user.userId);
+    return this.cyclesService.addCriterion(id, dto, user);
   }
 
   @Delete(':id/criteria/:criterionId')
-  @Roles(UserRole.QA_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
   @ApiOperation({
     summary:
-      'Delete a checklist criterion if no ratings or observations exist (QA_ADMIN only)',
+      'Delete a checklist criterion if no ratings or observations exist',
   })
   removeCriterion(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('criterionId', ParseUUIDPipe) criterionId: string,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.cyclesService.removeCriterion(id, criterionId, user.userId);
+    return this.cyclesService.removeCriterion(id, criterionId, user);
   }
 
   @Post(':id/assignments')
-  @Roles(UserRole.QA_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
   @ApiOperation({
-    summary: 'Assign an auditor to a department in an audit cycle (QA_ADMIN only)',
+    summary:
+      'Assign an auditor to a department in an audit cycle (campus-scoped for CAMPUS_ADMIN)',
   })
   addAssignment(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateAssignmentDto,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.cyclesService.addAssignment(id, dto, user.userId);
+    return this.cyclesService.addAssignment(id, dto, user);
   }
 
   @Delete(':id/assignments/:assignmentId')
-  @Roles(UserRole.QA_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
   @ApiOperation({
-    summary: 'Remove an auditor assignment from an audit cycle (QA_ADMIN only)',
+    summary:
+      'Remove an auditor assignment from an audit cycle (campus-scoped for CAMPUS_ADMIN)',
   })
   removeAssignment(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assignmentId', ParseUUIDPipe) assignmentId: string,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.cyclesService.removeAssignment(id, assignmentId, user.userId);
+    return this.cyclesService.removeAssignment(id, assignmentId, user);
   }
 }

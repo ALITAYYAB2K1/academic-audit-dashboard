@@ -53,6 +53,7 @@ export class EvidenceController {
         file: { type: 'string', format: 'binary' },
         cycleId: { type: 'string', format: 'uuid' },
         criterionId: { type: 'string', format: 'uuid' },
+        programId: { type: 'string', format: 'uuid' },
         notes: { type: 'string' },
       },
     },
@@ -88,10 +89,10 @@ export class EvidenceController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.DEPT_FOCAL_PERSON, UserRole.QA_ADMIN)
+  @Roles(UserRole.DEPT_FOCAL_PERSON, UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
   @ApiOperation({
     summary:
-      'Delete an evidence record and its stored file (DEPT_FOCAL_PERSON on ACTIVE cycle, or QA_ADMIN)',
+      'Delete an evidence record and its stored file (DEPT_FOCAL_PERSON on ACTIVE cycle, or SUPER_ADMIN/CAMPUS_ADMIN)',
   })
   remove(
     @Param('id', ParseUUIDPipe) id: string,

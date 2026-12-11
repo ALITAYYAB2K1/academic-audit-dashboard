@@ -77,11 +77,24 @@ export class ObservationsService {
       );
     }
 
+    if (dto.programId) {
+      const program = await this.prisma.program.findFirst({
+        where: { id: dto.programId, departmentId: dto.departmentId },
+        select: { id: true },
+      });
+      if (!program) {
+        throw new BadRequestException(
+          'Specified program does not belong to the target department',
+        );
+      }
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const observation = await tx.observation.create({
         data: {
           cycleId: dto.cycleId,
           departmentId: dto.departmentId,
+          programId: dto.programId ?? null,
           criterionId: dto.criterionId,
           auditorId: user.userId,
           severity: dto.severity,
@@ -90,7 +103,16 @@ export class ObservationsService {
           status: ObservationStatus.OPEN,
         },
         include: {
-          department: { select: { id: true, code: true, name: true } },
+          department: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              campusId: true,
+              campus: { select: { id: true, code: true, name: true } },
+            },
+          },
+          program: { select: { id: true, code: true, name: true, level: true } },
           criterion: { select: { id: true, code: true, title: true } },
           auditor: { select: { id: true, fullName: true, email: true } },
           cap: true,
@@ -138,6 +160,9 @@ export class ObservationsService {
     if (query.status) {
       andConditions.push({ status: query.status });
     }
+    if (query.programId) {
+      andConditions.push({ programId: query.programId });
+    }
 
     if (user.role === UserRole.DEPT_FOCAL_PERSON) {
       if (!user.departmentId) {
@@ -175,8 +200,39 @@ export class ObservationsService {
           departmentId: a.departmentId,
         })),
       });
-    } else if (query.departmentId) {
-      andConditions.push({ departmentId: query.departmentId });
+    } else if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId) {
+        return {
+          items: [],
+          meta: { total: 0, page, limit, totalPages: 0 },
+        };
+      }
+      if (query.campusId && query.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin can only view observations belonging to their own campus',
+        );
+      }
+      if (query.departmentId) {
+        const dept = await this.prisma.department.findUnique({
+          where: { id: query.departmentId },
+          select: { campusId: true },
+        });
+        if (!dept || dept.campusId !== user.campusId) {
+          throw new ForbiddenException(
+            'Campus Admin can only view observations for departments in their own campus',
+          );
+        }
+        andConditions.push({ departmentId: query.departmentId });
+      } else {
+        andConditions.push({ department: { campusId: user.campusId } });
+      }
+    } else {
+      if (query.campusId) {
+        andConditions.push({ department: { campusId: query.campusId } });
+      }
+      if (query.departmentId) {
+        andConditions.push({ departmentId: query.departmentId });
+      }
     }
 
     if (query.overdueOnly) {
@@ -212,7 +268,18 @@ export class ObservationsService {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          department: { select: { id: true, code: true, name: true } },
+          department: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              campusId: true,
+              campus: { select: { id: true, code: true, name: true } },
+            },
+          },
+          program: {
+            select: { id: true, code: true, name: true, level: true },
+          },
           criterion: {
             select: { id: true, code: true, category: true, title: true },
           },
@@ -251,7 +318,23 @@ export class ObservationsService {
           },
         },
         department: {
-          select: { id: true, code: true, name: true, faculty: true },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            faculty: true,
+            campusId: true,
+            campus: { select: { id: true, code: true, name: true } },
+          },
+        },
+        program: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            level: true,
+            accreditationBody: true,
+          },
         },
         criterion: {
           select: {
@@ -282,7 +365,16 @@ export class ObservationsService {
       throw new NotFoundException(`Observation with ID "${id}" not found`);
     }
 
-    if (user.role === UserRole.DEPT_FOCAL_PERSON) {
+    if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (
+        !user.campusId ||
+        observation.department.campusId !== user.campusId
+      ) {
+        throw new ForbiddenException(
+          'Campus Admin can only access observations belonging to their own campus',
+        );
+      }
+    } else if (user.role === UserRole.DEPT_FOCAL_PERSON) {
       if (
         !user.departmentId ||
         observation.departmentId !== user.departmentId

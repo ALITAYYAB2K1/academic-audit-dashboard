@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -8,9 +18,10 @@ import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { UserRole } from '../generated/prisma/client';
 import { DepartmentsService } from './departments.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
+import { CreateProgramDto } from './dto/create-program.dto';
 import { ListDepartmentsQueryDto } from './dto/list-departments-query.dto';
 
-@ApiTags('Departments')
+@ApiTags('Departments & Programs')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('departments')
@@ -19,19 +30,53 @@ export class DepartmentsController {
 
   @Get()
   @ApiOperation({
-    summary: 'List departments scoped by caller role (QA_ADMIN, AUDITOR, DEPT_FOCAL_PERSON)',
+    summary:
+      'List role-scoped academic departments with their campus and degree programs',
   })
   findAll(
-    @CurrentUser() user: RequestUser,
     @Query() query: ListDepartmentsQueryDto,
+    @CurrentUser() user: RequestUser,
   ) {
-    return this.departmentsService.findAll(user, query.cycleId);
+    return this.departmentsService.findAll(query, user);
   }
 
   @Post()
-  @Roles(UserRole.QA_ADMIN)
-  @ApiOperation({ summary: 'Create a new academic department (QA_ADMIN only)' })
-  create(@Body() dto: CreateDepartmentDto, @CurrentUser() user: RequestUser) {
-    return this.departmentsService.create(dto, user.userId);
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiOperation({
+    summary:
+      'Create a new department (SUPER_ADMIN any campus; CAMPUS_ADMIN own campus only)',
+  })
+  create(
+    @Body() dto: CreateDepartmentDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.departmentsService.create(dto, user);
+  }
+
+  @Post(':id/programs')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiOperation({
+    summary: 'Add a degree program to a department (SUPER_ADMIN, CAMPUS_ADMIN)',
+  })
+  addProgram(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateProgramDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.departmentsService.addProgram(id, dto, user);
+  }
+
+  @Delete(':id/programs/:programId')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiOperation({
+    summary:
+      'Delete a degree program (blocks with 409 if evidences/observations reference it)',
+  })
+  removeProgram(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('programId', ParseUUIDPipe) programId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.departmentsService.removeProgram(id, programId, user);
   }
 }
