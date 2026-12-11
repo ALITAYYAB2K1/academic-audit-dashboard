@@ -19,6 +19,7 @@ import { apiRequest } from "@/lib/api";
 import { cn, getRoleLabel } from "@/lib/utils";
 import { DashboardSummary, UserRole } from "@/types/api";
 import { BuCrest } from "@/components/ui/bu-crest";
+import { NotificationBell } from "@/components/ui/notification-bell";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -99,7 +100,7 @@ export function AppShell({ children }: AppShellProps) {
       : []),
     {
       href: "/cycles",
-      label: "Cycles & Planning",
+      label: "Cycles & Templates",
       icon: CalendarRange,
     },
     {
@@ -118,7 +119,7 @@ export function AppShell({ children }: AppShellProps) {
 
   const campusBadgeLabel =
     user.role === UserRole.SUPER_ADMIN
-      ? "BU HEAD OFFICE · ALL CAMPUSES"
+      ? "ALL 14 CAMPUSES · HEAD OFFICE"
       : user.campus?.name
       ? user.campus.name.toUpperCase()
       : "BU CAMPUS";
@@ -301,6 +302,17 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content Canvas */}
       <div className="flex min-w-0 flex-1 flex-col pt-14 lg:pl-[224px] lg:pt-0">
+        {/* Global Slim Institutional Utility Strip with Live Notification Bell */}
+        <div className="flex items-center justify-between border-b border-[#CFC6B4] bg-[#E2DACB]/65 px-5 py-2 lg:px-6">
+          <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#4F5B6B]">
+            <span>BU Quality Directorate</span>
+            <span className="text-[#B5AA95]">·</span>
+            <span className="font-semibold text-[#0D213D]">
+              {campusBadgeLabel}
+            </span>
+          </div>
+          <NotificationBell />
+        </div>
         {children}
       </div>
     </div>

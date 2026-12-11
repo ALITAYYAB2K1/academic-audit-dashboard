@@ -28,6 +28,8 @@ import { DepartmentBenchmarkCard } from "@/components/dashboard/department-bench
 import { PriorityObservationsCard } from "@/components/dashboard/priority-observations-card";
 import { ReadinessAnchorCard } from "@/components/dashboard/readiness-anchor-card";
 import { ObservationsBreakdownCard } from "@/components/dashboard/observations-breakdown-card";
+import { CycleTrendsCard } from "@/components/dashboard/cycle-trends-card";
+import { RecentWorkflowCard } from "@/components/dashboard/recent-workflow-card";
 
 export default function DashboardPage() {
   const { user, isAuthenticated } = useAuth();
@@ -240,7 +242,7 @@ export default function DashboardPage() {
                   )}
                   {exportingType === "pdf"
                     ? "Generating..."
-                    : "Generate PDF Report"}
+                    : "Generate Verifiable PDF"}
                 </button>
               </>
             )}
@@ -370,6 +372,11 @@ export default function DashboardPage() {
               isLoading={summaryLoading}
             />
 
+            <CycleTrendsCard
+              trends={summary?.cycleTrends ?? []}
+              isLoading={summaryLoading}
+            />
+
             <PriorityObservationsCard
               observations={observationsResp?.items ?? []}
               isLoading={
@@ -388,6 +395,11 @@ export default function DashboardPage() {
 
             <ObservationsBreakdownCard
               summary={summary}
+              isLoading={summaryLoading}
+            />
+
+            <RecentWorkflowCard
+              logs={summary?.recentLogs ?? []}
               isLoading={summaryLoading}
             />
           </div>

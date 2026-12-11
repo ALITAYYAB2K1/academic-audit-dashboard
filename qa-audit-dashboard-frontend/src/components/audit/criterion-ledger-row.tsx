@@ -6,9 +6,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Download,
   FileText,
   Plus,
+  RotateCcw,
   Trash2,
   Upload,
   X,
@@ -25,9 +27,11 @@ import {
   UserRole,
 } from "@/types/api";
 import {
+  EvidenceReviewBadge,
   ObservationStatusBadge,
   RatingBadge,
   SeverityBadge,
+  WeightBadge,
 } from "@/components/ui/status-badge";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -94,14 +98,31 @@ export function CriterionLedgerRow({
       isCycleActive);
 
   const canScoreAndObserve = userRole === UserRole.AUDITOR && isCycleActive;
+  const canSelfAssess =
+    userRole === UserRole.DEPT_FOCAL_PERSON &&
+    userDepartmentId === departmentId &&
+    isCycleActive;
+  const canReviewEvidence =
+    (userRole === UserRole.AUDITOR ||
+      userRole === UserRole.SUPER_ADMIN ||
+      userRole === UserRole.CAMPUS_ADMIN) &&
+    isCycleActive;
 
-  // Rating local state
+  const activeRatingSource = canSelfAssess
+    ? criterion.selfRating
+    : (criterion.auditorRating ?? criterion.rating);
+
+  // Rating local state (binds to auditor rating for AUDITOR, self rating for FOCAL)
   const [selectedRating, setSelectedRating] = useState<RatingValue | "">(
-    criterion.rating?.rating ?? ""
+    activeRatingSource?.rating ?? ""
   );
   const [remarks, setRemarks] = useState<string>(
-    criterion.rating?.remarks ?? ""
+    activeRatingSource?.remarks ?? ""
   );
+
+  // Inline Evidence Revision Remarks state
+  const [reviewingEvId, setReviewingEvId] = useState<string | null>(null);
+  const [reviewRemarks, setReviewRemarks] = useState("");
 
   // Evidence Upload Modal state
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -198,6 +219,40 @@ export function CriterionLedgerRow({
     },
   });
 
+  const reviewEvidenceMutation = useMutation({
+    mutationFn: ({
+      evidenceId,
+      reviewStatus,
+      reviewRemarksText,
+    }: {
+      evidenceId: string;
+      reviewStatus: "ACCEPTED" | "NEEDS_REVISION";
+      reviewRemarksText?: string;
+    }) =>
+      apiRequest(`/api/evidence/${evidenceId}/review`, {
+        method: "PATCH",
+        body: {
+          reviewStatus,
+          reviewRemarks: reviewRemarksText?.trim() || undefined,
+        },
+      }),
+    onSuccess: (_data, vars) => {
+      toast.success(
+        vars.reviewStatus === "ACCEPTED"
+          ? "Evidence accepted."
+          : "Revision requested from department focal person."
+      );
+      setReviewingEvId(null);
+      setReviewRemarks("");
+      invalidateChecklist();
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to review evidence."
+      );
+    },
+  });
+
   const createObsMutation = useMutation({
     mutationFn: () =>
       apiRequest("/api/observations", {
@@ -277,13 +332,14 @@ export function CriterionLedgerRow({
 
   return (
     <article className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
-      <div className="grid grid-cols-1 divide-y divide-[#CFC6B4] lg:grid-cols-[30%_32%_38%] lg:divide-x lg:divide-y-0">
-        {/* Column 1: Criterion Specification (30%) */}
+      <div className="grid grid-cols-1 divide-y divide-[#CFC6B4] lg:grid-cols-[28%_34%_38%] lg:divide-x lg:divide-y-0">
+        {/* Column 1: Criterion Specification (28%) */}
         <div className="p-4">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[#0D213D]">
               {criterion.code}
             </span>
+            <WeightBadge weight={criterion.weight ?? 1} />
             <span className="rounded border border-[#B8860B]/35 bg-[#EFE5C8]/75 px-2 py-0.5 text-[10.5px] font-semibold text-[#7A5907]">
               {criterion.category}
             </span>
@@ -314,62 +370,137 @@ export function CriterionLedgerRow({
                 {criterion.evidences.map((ev) => (
                   <li
                     key={ev.id}
-                    className="flex items-start justify-between gap-2 rounded border border-[#CFC6B4] bg-[#EFEAE0]/80 px-2.5 py-2"
+                    className="rounded border border-[#CFC6B4] bg-[#EFEAE0]/80 px-2.5 py-2"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <FileText className="h-3.5 w-3.5 shrink-0 text-[#0D213D]" />
-                        <span
-                          className="truncate text-[12px] font-semibold text-[#182230]"
-                          title={ev.fileName}
-                        >
-                          {ev.fileName}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
-                        <span>{formatFileSize(ev.sizeBytes)}</span>
-                        {ev.program && (
-                          <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#284436]">
-                            {ev.program.code}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-[#0D213D]" />
+                          <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-1 py-0 font-mono text-[9.5px] font-semibold text-[#F4F0E6] tabular-nums">
+                            v{ev.version ?? 1}
                           </span>
-                        )}
-                        {ev.uploadedBy && (
-                          <>
-                            <span>·</span>
-                            <span className="truncate font-sans">
-                              {ev.uploadedBy.fullName}
+                          <span
+                            className="truncate text-[12px] font-semibold text-[#182230]"
+                            title={ev.fileName}
+                          >
+                            {ev.fileName}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                          <span>{formatFileSize(ev.sizeBytes)}</span>
+                          <EvidenceReviewBadge
+                            status={ev.reviewStatus}
+                            className="px-1.5 py-0 text-[9.5px]"
+                          />
+                          {ev.program && (
+                            <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#284436]">
+                              {ev.program.code}
                             </span>
-                          </>
+                          )}
+                        </div>
+                        {ev.reviewRemarks && (
+                          <p className="mt-1 rounded border border-[#A63232]/25 bg-[#F0DADA]/50 px-2 py-1 text-[11px] text-[#8B2626]">
+                            Review: {ev.reviewRemarks}
+                          </p>
                         )}
                       </div>
-                      {ev.notes && (
-                        <p className="mt-1 text-[11px] italic text-[#4F5B6B]">
-                          {ev.notes}
-                        </p>
-                      )}
-                    </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => void handleDownload(ev.id, ev.fileName)}
-                        title="Download evidence"
-                        className="rounded border border-[#CFC6B4] bg-[#F4F0E6] p-1.5 text-[#0D213D] transition-colors hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6] cursor-pointer"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                      </button>
-                      {canDeleteEvidence && (
+                      <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
-                          disabled={deleteEvidenceMutation.isPending}
-                          onClick={() => deleteEvidenceMutation.mutate(ev.id)}
-                          title="Delete evidence"
-                          className="rounded border border-[#A63232]/35 bg-[#F0DADA]/65 p-1.5 text-[#8B2626] transition-colors hover:bg-[#A63232] hover:text-[#F4F0E6] cursor-pointer"
+                          onClick={() => void handleDownload(ev.id, ev.fileName)}
+                          title="Download evidence"
+                          className="rounded border border-[#CFC6B4] bg-[#F4F0E6] p-1.5 text-[#0D213D] transition-colors hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6] cursor-pointer"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Download className="h-3.5 w-3.5" />
                         </button>
-                      )}
+                        {canDeleteEvidence && (
+                          <button
+                            type="button"
+                            disabled={deleteEvidenceMutation.isPending}
+                            onClick={() => deleteEvidenceMutation.mutate(ev.id)}
+                            title="Delete evidence"
+                            className="rounded border border-[#A63232]/35 bg-[#F0DADA]/65 p-1.5 text-[#8B2626] transition-colors hover:bg-[#A63232] hover:text-[#F4F0E6] cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {/* Inline Auditor Evidence Review Controls */}
+                    {canReviewEvidence && (
+                      <div className="mt-2 border-t border-[#CFC6B4]/75 pt-2">
+                        {reviewingEvId === ev.id ? (
+                          <div className="space-y-1.5">
+                            <input
+                              type="text"
+                              value={reviewRemarks}
+                              onChange={(e) => setReviewRemarks(e.target.value)}
+                              placeholder="Specify required revision..."
+                              className="w-full rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2 py-1 text-[11.5px] text-[#182230]"
+                            />
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReviewingEvId(null);
+                                  setReviewRemarks("");
+                                }}
+                                className="rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2 py-0.5 text-[10.5px] font-semibold text-[#4F5B6B] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  !reviewRemarks.trim() ||
+                                  reviewEvidenceMutation.isPending
+                                }
+                                onClick={() =>
+                                  reviewEvidenceMutation.mutate({
+                                    evidenceId: ev.id,
+                                    reviewStatus: "NEEDS_REVISION",
+                                    reviewRemarksText: reviewRemarks,
+                                  })
+                                }
+                                className="rounded bg-[#A63232] px-2 py-0.5 text-[10.5px] font-semibold text-[#F4F0E6] disabled:opacity-50 cursor-pointer"
+                              >
+                                Send Revision Request
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={reviewEvidenceMutation.isPending}
+                              onClick={() =>
+                                reviewEvidenceMutation.mutate({
+                                  evidenceId: ev.id,
+                                  reviewStatus: "ACCEPTED",
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-[#3E6250]/45 bg-[#DCE8E0]/75 px-2 py-0.5 text-[10.5px] font-semibold text-[#284436] hover:bg-[#3E6250] hover:text-[#F4F0E6] cursor-pointer"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReviewingEvId(ev.id);
+                                setReviewRemarks(ev.reviewRemarks ?? "");
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-[#A63232]/40 bg-[#F0DADA]/70 px-2 py-0.5 text-[10.5px] font-semibold text-[#8B2626] hover:bg-[#A63232] hover:text-[#F4F0E6] cursor-pointer"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Request Revision
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -383,29 +514,68 @@ export function CriterionLedgerRow({
               className="mt-3 flex w-full items-center justify-center gap-1.5 rounded border border-dashed border-[#0D213D]/55 bg-[#EFEAE0] px-3 py-2 text-[12px] font-semibold text-[#0D213D] transition-colors hover:border-[#0D213D] hover:bg-[#EFE5C8]/65 cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
-              Upload Evidence (.pdf, .docx, image)
+              Upload Evidence / New Version
             </button>
           )}
         </div>
 
-        {/* Column 3: Auditor Evaluation & Findings (38%) */}
+        {/* Column 3: Dual Evaluation & Findings (38%) */}
         <div className="flex flex-col justify-between p-4">
-          <div>
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#4F5B6B]">
-                Auditor Evaluation
-              </span>
-              {criterion.rating ? (
-                <RatingBadge rating={criterion.rating.rating} />
-              ) : (
-                <span className="font-mono text-[10.5px] text-[#4F5B6B]">
-                  UNRATED
-                </span>
-              )}
+          <div className="space-y-3">
+            {/* Side-by-side Self-Assessment vs Auditor Verified Status */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded border border-[#CFC6B4] bg-[#EFEAE0]/80 p-2">
+                <div className="font-mono text-[9.5px] uppercase tracking-[0.06em] text-[#4F5B6B]">
+                  Dept Self-Assessment
+                </div>
+                <div className="mt-1">
+                  {criterion.selfRating ? (
+                    <RatingBadge rating={criterion.selfRating.rating} />
+                  ) : (
+                    <span className="font-mono text-[10.5px] text-[#4F5B6B]">
+                      NOT RATED
+                    </span>
+                  )}
+                </div>
+                {criterion.selfRating?.remarks && (
+                  <p className="mt-1 line-clamp-2 text-[11px] text-[#4F5B6B]">
+                    {criterion.selfRating.remarks}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded border border-[#CFC6B4] bg-[#E2DACB]/55 p-2">
+                <div className="font-mono text-[9.5px] uppercase tracking-[0.06em] text-[#0D213D]">
+                  Auditor Verified
+                </div>
+                <div className="mt-1">
+                  {criterion.auditorRating ?? criterion.rating ? (
+                    <RatingBadge
+                      rating={
+                        (criterion.auditorRating ?? criterion.rating)!.rating
+                      }
+                    />
+                  ) : (
+                    <span className="font-mono text-[10.5px] text-[#4F5B6B]">
+                      PENDING
+                    </span>
+                  )}
+                </div>
+                {(criterion.auditorRating ?? criterion.rating)?.remarks && (
+                  <p className="mt-1 line-clamp-2 text-[11px] text-[#182230]">
+                    {(criterion.auditorRating ?? criterion.rating)?.remarks}
+                  </p>
+                )}
+              </div>
             </div>
 
-            {canScoreAndObserve ? (
-              <div className="space-y-2.5">
+            {(canScoreAndObserve || canSelfAssess) && (
+              <div className="space-y-2 rounded border border-[#CFC6B4] bg-[#EFEAE0]/50 p-2.5">
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#0D213D]">
+                  {canSelfAssess
+                    ? "Update Dept Self-Assessment"
+                    : "Update Auditor Rating"}
+                </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {RATING_OPTIONS.map((opt) => {
                     const active = selectedRating === opt.value;
@@ -418,7 +588,7 @@ export function CriterionLedgerRow({
                           "rounded border px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 cursor-pointer",
                           active
                             ? opt.activeClass
-                            : "border-[#CFC6B4] bg-[#EFEAE0] text-[#182230] hover:border-[#B5AA95]"
+                            : "border-[#CFC6B4] bg-[#F4F0E6] text-[#182230] hover:border-[#B5AA95]"
                         )}
                       >
                         {opt.label}
@@ -432,31 +602,27 @@ export function CriterionLedgerRow({
                     type="text"
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
-                    placeholder="Auditor verification remarks (optional)..."
-                    className="min-w-0 flex-1 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-2.5 py-1.5 text-[12px] text-[#182230] placeholder:text-[#4F5B6B]/65 focus:border-[#0D213D] focus:outline-none"
+                    placeholder={
+                      canSelfAssess
+                        ? "Self-assessment notes (optional)..."
+                        : "Auditor verification remarks (optional)..."
+                    }
+                    className="min-w-0 flex-1 rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1.5 text-[12px] text-[#182230] placeholder:text-[#4F5B6B]/65 focus:border-[#0D213D] focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={!selectedRating || saveRatingMutation.isPending}
                     onClick={() => saveRatingMutation.mutate()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded bg-[#0D213D] px-3 py-1.5 text-[12px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#163156] disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-1 rounded bg-[#0D213D] px-3 py-1.5 text-[11.5px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#163156] disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5 text-[#D4A017]" />
-                    {saveRatingMutation.isPending ? "Saving..." : "Save Rating"}
+                    {saveRatingMutation.isPending
+                      ? "Saving..."
+                      : canSelfAssess
+                      ? "Save Self"
+                      : "Save Rating"}
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="rounded border border-[#CFC6B4] bg-[#E2DACB]/45 px-3 py-2.5 text-[12px] text-[#4F5B6B]">
-                {criterion.rating?.remarks ? (
-                  <p className="text-[#182230]">{criterion.rating.remarks}</p>
-                ) : (
-                  <span>
-                    {criterion.rating
-                      ? "Rated with no additional remarks."
-                      : "Pending lead auditor evaluation."}
-                  </span>
-                )}
               </div>
             )}
           </div>
@@ -494,6 +660,11 @@ export function CriterionLedgerRow({
                     {obs.program && (
                       <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#284436]">
                         {obs.program.code}
+                      </span>
+                    )}
+                    {obs.carriedFromObservationId && (
+                      <span className="rounded border border-[#B8860B]/40 bg-[#EFE5C8] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#7A5907]">
+                        Carried Forward
                       </span>
                     )}
                     <span className="truncate font-medium text-[#182230]">

@@ -1,8 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Building2 } from "lucide-react";
+import { ArrowRight, Building2, FolderArchive } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError, apiDownloadBlob } from "@/lib/api";
 import { cn, formatPercent } from "@/lib/utils";
 import type { DashboardDepartmentCompliance } from "@/types/api";
 import { OverdueBadge } from "@/components/ui/status-badge";
@@ -30,6 +32,29 @@ export function DepartmentBenchmarkCard({
   departments,
   isLoading,
 }: DepartmentBenchmarkCardProps) {
+  const [downloadingDeptId, setDownloadingDeptId] = useState<string | null>(
+    null
+  );
+
+  async function handleDownloadDossier(dept: DashboardDepartmentCompliance) {
+    if (!cycleId) return;
+    setDownloadingDeptId(dept.departmentId);
+    try {
+      await apiDownloadBlob(
+        `/api/reports/cycle/${cycleId}/department/${dept.departmentId}/dossier`,
+        `${dept.campusCode}-${dept.departmentCode}-dossier.zip`
+      );
+      toast.success(`Audit Dossier ZIP downloaded for ${dept.departmentCode}.`);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to download Audit Dossier ZIP."
+      );
+    } finally {
+      setDownloadingDeptId(null);
+    }
+  }
   if (isLoading) {
     return (
       <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6] p-5">
@@ -113,15 +138,18 @@ export function DepartmentBenchmarkCard({
           </div>
 
           {departments.map((dept) => {
-            const clampedPct = Math.max(0, Math.min(100, dept.compliancePercent));
+            const weightedPct =
+              dept.weightedCompliancePercent ?? dept.compliancePercent;
+            const clampedPct = Math.max(0, Math.min(100, weightedPct));
             const checklistHref = cycleId
               ? `/audit/${cycleId}/${dept.departmentId}`
               : "/audit";
+            const hasSelf = (dept.selfAssessedPercent ?? 0) > 0;
 
             return (
               <div
                 key={dept.departmentId}
-                className="grid grid-cols-1 items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[#EFEAE0]/70 md:grid-cols-[minmax(160px,1.25fr)_minmax(200px,2fr)_84px_126px] md:gap-4"
+                className="grid grid-cols-1 items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[#EFEAE0]/70 md:grid-cols-[minmax(160px,1.25fr)_minmax(200px,2fr)_92px_142px] md:gap-4"
               >
                 {/* Department Info */}
                 <div className="min-w-0">
@@ -138,20 +166,29 @@ export function DepartmentBenchmarkCard({
                       {dept.departmentName}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#4F5B6B] tabular-nums">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
                     <span>
-                      {dept.ratedCriteria}/{dept.totalCriteria} criteria rated
+                      {dept.ratedCriteria}/{dept.totalCriteria} rated
                     </span>
-                    {dept.openObservations > 0 && (
-                      <>
-                        <span className="text-[#CFC6B4]">·</span>
-                        <span>{dept.openObservations} open obs</span>
-                      </>
+                    {hasSelf && (
+                      <span
+                        className={cn(
+                          "rounded border px-1.5 py-0 font-mono text-[10px] font-semibold",
+                          dept.readinessGap < 0
+                            ? "border-[#9A5B13]/35 bg-[#F3E6CC] text-[#7D490E]"
+                            : "border-[#3E6250]/35 bg-[#DCE8E0] text-[#284436]"
+                        )}
+                      >
+                        Self {dept.selfAssessedPercent.toFixed(0)}% vs Audit{" "}
+                        {weightedPct.toFixed(0)}% ·{" "}
+                        {dept.readinessGap >= 0 ? "+" : ""}
+                        {dept.readinessGap.toFixed(0)}% Gap
+                      </span>
                     )}
                     {dept.overdueCaps > 0 && (
                       <OverdueBadge
                         daysOverdue={undefined}
-                        className="py-0 text-[10px]"
+                        className="py-0 text-[9.5px]"
                       />
                     )}
                   </div>
@@ -159,24 +196,20 @@ export function DepartmentBenchmarkCard({
 
                 {/* Horizontal Bullet Bar with 80% Dashed Brass Target Line */}
                 <div className="relative flex h-7 items-center">
-                  {/* Track */}
                   <div className="relative h-3.5 w-full overflow-hidden rounded border border-[#CFC6B4] bg-[#E2DACB]">
-                    {/* Subtle 80%+ Target Zone */}
                     <div
                       className="absolute inset-y-0 right-0 w-[20%] bg-[#DCE8E0]/45"
                       aria-hidden="true"
                     />
-                    {/* Actual Compliance Bar */}
                     <div
                       style={{ width: `${clampedPct}%` }}
                       className={cn(
                         "relative z-10 h-full transition-all duration-200",
-                        getBarColor(dept.compliancePercent)
+                        getBarColor(weightedPct)
                       )}
                     />
                   </div>
 
-                  {/* Crisp Vertical Dashed Brass 80% Benchmark Line */}
                   <div
                     style={{ left: "80%" }}
                     className="pointer-events-none absolute inset-y-0 z-20 w-0 border-l-[1.5px] border-dashed border-[#B8860B]"
@@ -185,35 +218,45 @@ export function DepartmentBenchmarkCard({
                   />
                 </div>
 
-                {/* Tabular Compliance Score */}
+                {/* Tabular Weighted + Unweighted Score */}
                 <div className="flex items-center justify-between md:block md:text-right">
                   <span className="text-[11px] font-medium text-[#4F5B6B] md:hidden">
-                    Compliance Score
+                    Weighted Score
                   </span>
                   <div
                     className={cn(
                       "font-mono text-[14px] font-semibold tabular-nums",
-                      getScoreTextColor(dept.compliancePercent)
+                      getScoreTextColor(weightedPct)
                     )}
                   >
-                    {formatPercent(dept.compliancePercent)}
+                    {formatPercent(weightedPct)}
                   </div>
-                  {dept.overdueCaps > 0 && (
-                    <div className="font-mono text-[10px] font-medium text-[#A63232] tabular-nums">
-                      {dept.overdueCaps} CAP overdue
-                    </div>
-                  )}
+                  <div className="font-mono text-[10px] text-[#4F5B6B] tabular-nums">
+                    Unw: {dept.compliancePercent.toFixed(1)}%
+                  </div>
                 </div>
 
-                {/* Action Link */}
-                <div className="md:text-right">
+                {/* Action Links: Open Checklist + ZIP Dossier */}
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
                   <Link
                     href={checklistHref}
-                    className="inline-flex items-center gap-1 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#0D213D] transition-colors duration-150 hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6]"
+                    className="inline-flex items-center gap-1 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-2 py-1 text-[11px] font-semibold text-[#0D213D] transition-colors hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6]"
                   >
-                    Open Checklist
+                    Checklist
                     <ArrowRight className="h-3 w-3" />
                   </Link>
+                  {cycleId && (
+                    <button
+                      type="button"
+                      disabled={downloadingDeptId === dept.departmentId}
+                      onClick={() => void handleDownloadDossier(dept)}
+                      title="Download Audit Dossier (.ZIP)"
+                      className="inline-flex items-center gap-1 rounded border border-[#B8860B]/45 bg-[#EFE5C8]/75 px-2 py-1 text-[11px] font-semibold text-[#7A5907] transition-colors hover:bg-[#0D213D] hover:text-[#F4F0E6] disabled:opacity-50 cursor-pointer"
+                    >
+                      <FolderArchive className="h-3 w-3" />
+                      {downloadingDeptId === dept.departmentId ? "..." : "ZIP"}
+                    </button>
+                  )}
                 </div>
               </div>
             );

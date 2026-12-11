@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import {
   CapStatus,
   CycleStatus,
+  EvidenceReviewStatus,
   ObservationSeverity,
   ObservationStatus,
   RatingValue,
@@ -208,6 +209,72 @@ export function OverdueBadge({
       variant="crimson"
       mono
       className={cn("font-semibold uppercase", className)}
+    />
+  );
+}
+
+export function EvidenceReviewBadge({
+  status,
+  className,
+}: {
+  status: EvidenceReviewStatus;
+  className?: string;
+}) {
+  const map: Record<
+    EvidenceReviewStatus,
+    { label: string; variant: BadgeVariant }
+  > = {
+    [EvidenceReviewStatus.PENDING]: { label: "Pending Review", variant: "neutral" },
+    [EvidenceReviewStatus.ACCEPTED]: { label: "Accepted", variant: "sage" },
+    [EvidenceReviewStatus.NEEDS_REVISION]: {
+      label: "Needs Revision",
+      variant: "crimson",
+    },
+  };
+  const cfg = map[status] ?? { label: status, variant: "neutral" };
+  return (
+    <StatusBadge
+      label={cfg.label}
+      variant={cfg.variant}
+      showDot
+      className={className}
+    />
+  );
+}
+
+export function WeightBadge({
+  weight,
+  className,
+}: {
+  weight: number;
+  className?: string;
+}) {
+  if (weight >= 3) {
+    return (
+      <StatusBadge
+        label="×3 Critical"
+        variant="crimson"
+        mono
+        className={className}
+      />
+    );
+  }
+  if (weight === 2) {
+    return (
+      <StatusBadge
+        label="×2 High"
+        variant="brass"
+        mono
+        className={className}
+      />
+    );
+  }
+  return (
+    <StatusBadge
+      label="×1 Standard"
+      variant="neutral"
+      mono
+      className={className}
     />
   );
 }

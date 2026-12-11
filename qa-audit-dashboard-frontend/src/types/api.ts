@@ -26,6 +26,17 @@ export enum RatingValue {
   NA = "NA",
 }
 
+export enum RatingSource {
+  SELF_ASSESSMENT = "SELF_ASSESSMENT",
+  AUDITOR_RATING = "AUDITOR_RATING",
+}
+
+export enum EvidenceReviewStatus {
+  PENDING = "PENDING",
+  ACCEPTED = "ACCEPTED",
+  NEEDS_REVISION = "NEEDS_REVISION",
+}
+
 export enum ObservationSeverity {
   MAJOR_NC = "MAJOR_NC",
   MINOR_NC = "MINOR_NC",
@@ -44,6 +55,17 @@ export enum CapStatus {
   SUBMITTED = "SUBMITTED",
   APPROVED = "APPROVED",
   REJECTED = "REJECTED",
+}
+
+export enum NotificationType {
+  AUDITOR_ASSIGNED = "AUDITOR_ASSIGNED",
+  OBSERVATION_LOGGED = "OBSERVATION_LOGGED",
+  CAP_SUBMITTED = "CAP_SUBMITTED",
+  CAP_REOPENED = "CAP_REOPENED",
+  CAP_CLOSED = "CAP_CLOSED",
+  CAP_DUE_SOON = "CAP_DUE_SOON",
+  CAP_OVERDUE_ESCALATED = "CAP_OVERDUE_ESCALATED",
+  EVIDENCE_REVIEWED = "EVIDENCE_REVIEWED",
 }
 
 export interface CampusSummary {
@@ -129,6 +151,33 @@ export interface LoginResponse {
   user: User;
 }
 
+export interface TemplateCriterion {
+  id: string;
+  templateId: string;
+  code: string;
+  category: string;
+  title: string;
+  description: string;
+  weight: number;
+  sortOrder: number;
+}
+
+export interface ChecklistTemplate {
+  id: string;
+  code: string;
+  name: string;
+  accreditationBody: string;
+  description: string;
+  isSystem: boolean;
+  createdById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: TemplateCriterion[];
+  _count?: {
+    items: number;
+  };
+}
+
 export interface Criterion {
   id: string;
   cycleId: string;
@@ -136,6 +185,7 @@ export interface Criterion {
   category: string;
   title: string;
   description: string;
+  weight: number;
   sortOrder: number;
   createdAt: string;
 }
@@ -191,7 +241,12 @@ export interface Evidence {
   storedName: string;
   mimeType: string;
   sizeBytes: number;
+  version: number;
   notes: string | null;
+  reviewStatus: EvidenceReviewStatus;
+  reviewRemarks: string | null;
+  reviewedById: string | null;
+  reviewedAt: string | null;
   uploadedAt: string;
   program?: ProgramSummary | null;
   uploadedBy?: {
@@ -199,6 +254,11 @@ export interface Evidence {
     fullName: string;
     email: string;
   };
+  reviewedBy?: {
+    id: string;
+    fullName: string;
+    email: string;
+  } | null;
   criterion?: {
     id: string;
     code: string;
@@ -212,12 +272,30 @@ export interface CriterionRating {
   cycleId: string;
   departmentId: string;
   criterionId: string;
-  auditorId: string;
+  ratedById: string;
+  source: RatingSource;
   rating: RatingValue;
   remarks: string | null;
   ratedAt: string;
   updatedAt: string;
-  auditor?: {
+  ratedBy?: {
+    id: string;
+    fullName: string;
+    email: string;
+  };
+}
+
+export interface CapEvidence {
+  id: string;
+  capId: string;
+  uploadedById: string;
+  fileName: string;
+  storedName: string;
+  mimeType: string;
+  sizeBytes: number;
+  notes: string | null;
+  uploadedAt: string;
+  uploadedBy?: {
     id: string;
     fullName: string;
     email: string;
@@ -237,8 +315,10 @@ export interface CorrectiveActionPlan {
   verificationRemarks: string | null;
   verifiedById: string | null;
   verifiedAt: string | null;
+  escalatedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  evidences?: CapEvidence[];
   submittedBy?: {
     id: string;
     fullName: string;
@@ -258,6 +338,7 @@ export interface Observation {
   programId: string | null;
   criterionId: string;
   auditorId: string;
+  carriedFromObservationId: string | null;
   severity: ObservationSeverity;
   title: string;
   description: string;
@@ -298,6 +379,23 @@ export interface PaginatedObservationsResponse {
   };
 }
 
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  entityType: string | null;
+  entityId: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  items: NotificationItem[];
+  unreadCount: number;
+}
+
 export interface DashboardDepartmentCompliance {
   departmentId: string;
   departmentCode: string;
@@ -305,7 +403,11 @@ export interface DashboardDepartmentCompliance {
   campusId: string;
   campusCode: string;
   campusName: string;
+  programsCount: number;
   compliancePercent: number;
+  weightedCompliancePercent: number;
+  selfAssessedPercent: number;
+  readinessGap: number;
   ratedCriteria: number;
   totalCriteria: number;
   openObservations: number;
@@ -319,8 +421,21 @@ export interface DashboardCampusComparison {
   city: string;
   departmentCount: number;
   compliancePercent: number;
+  weightedCompliancePercent: number;
   openObservations: number;
   overdueCaps: number;
+}
+
+export interface DashboardCycleTrend {
+  cycleId: string;
+  academicTerm: string;
+  title: string;
+  overallWeightedPercent: number;
+  departmentScores: {
+    departmentCode: string;
+    campusCode: string;
+    weightedPercent: number;
+  }[];
 }
 
 export interface DashboardOverdueCap {
@@ -335,39 +450,12 @@ export interface DashboardOverdueCap {
   targetDate: string;
   daysOverdue: number;
   status: ObservationStatus;
-}
-
-export interface DashboardSummary {
-  cycle: {
-    id: string;
-    title: string;
-    academicTerm: string;
-    startDate: string;
-    endDate: string;
-    status: CycleStatus;
-    campusId?: string | null;
-  } | null;
-  kpis: {
-    overallCompliancePercent: number;
-    activeCyclesCount: number;
-    totalObservations: number;
-    openObservations: number;
-    majorNcOpen: number;
-    minorNcOpen: number;
-    ofiOpen: number;
-    closedObservations: number;
-    overdueCapsCount: number;
-  };
-  departmentCompliance: DashboardDepartmentCompliance[];
-  campusComparison: DashboardCampusComparison[];
-  observationsBySeverity: Record<ObservationSeverity, number>;
-  observationsByStatus: Record<ObservationStatus, number>;
-  overdueCaps: DashboardOverdueCap[];
+  isEscalated: boolean;
 }
 
 export interface AuditLog {
   id: string;
-  actorId: string;
+  actorId?: string;
   action: string;
   entityType: string;
   entityId: string;
@@ -381,8 +469,52 @@ export interface AuditLog {
   };
 }
 
+export interface DashboardSummary {
+  cycle: {
+    id: string;
+    title: string;
+    academicTerm: string;
+    startDate: string;
+    endDate: string;
+    status: CycleStatus;
+    campusId?: string | null;
+  } | null;
+  availableCycles: {
+    id: string;
+    title: string;
+    academicTerm: string;
+    startDate: string;
+    endDate: string;
+    status: CycleStatus;
+    campusId?: string | null;
+  }[];
+  kpis: {
+    overallCompliancePercent: number;
+    weightedCompliancePercent: number;
+    selfAssessedCompliancePercent: number;
+    readinessGap: number;
+    activeCyclesCount: number;
+    totalObservations: number;
+    openObservations: number;
+    majorNcOpen: number;
+    minorNcOpen: number;
+    ofiOpen: number;
+    closedObservations: number;
+    overdueCapsCount: number;
+    escalatedCapsCount: number;
+  };
+  departmentCompliance: DashboardDepartmentCompliance[];
+  campusComparison: DashboardCampusComparison[];
+  cycleTrends: DashboardCycleTrend[];
+  observationsBySeverity: Record<ObservationSeverity, number>;
+  observationsByStatus: Record<ObservationStatus, number>;
+  overdueCaps: DashboardOverdueCap[];
+  recentLogs: AuditLog[];
+}
+
 export interface ComplianceStats {
   compliancePercent: number;
+  weightedCompliancePercent: number;
   compliantCount: number;
   partiallyCompliantCount: number;
   nonCompliantCount: number;
@@ -394,6 +526,8 @@ export interface ComplianceStats {
 export interface ChecklistCriterion extends Criterion {
   evidences: Evidence[];
   rating: CriterionRating | null;
+  auditorRating: CriterionRating | null;
+  selfRating: CriterionRating | null;
   observations: (Omit<Observation, "department" | "criterion" | "isOverdue"> & {
     program?: ProgramSummary | null;
     auditor: { id: string; fullName: string; email: string };
@@ -420,6 +554,9 @@ export interface ChecklistResponse {
     programs: ProgramSummary[];
   };
   compliance: ComplianceStats;
+  auditorCompliance: ComplianceStats;
+  selfCompliance: ComplianceStats;
+  readinessGap: number;
   criteria: ChecklistCriterion[];
 }
 

@@ -15,7 +15,7 @@ import {
   SeverityBadge,
 } from "@/components/ui/status-badge";
 
-type QueueFilter = "ALL" | "OVERDUE" | "MAJOR_NC";
+type QueueFilter = "ALL" | "OVERDUE" | "ESCALATED" | "MAJOR_NC";
 
 interface PriorityObservationsCardProps {
   observations: Observation[];
@@ -39,15 +39,17 @@ export function PriorityObservationsCard({
 
   const counts = useMemo(() => {
     const overdue = observations.filter((o) => o.isOverdue).length;
+    const escalated = observations.filter((o) => Boolean(o.cap?.escalatedAt)).length;
     const major = observations.filter(
       (o) => o.severity === ObservationSeverity.MAJOR_NC
     ).length;
-    return { all: observations.length, overdue, major };
+    return { all: observations.length, overdue, escalated, major };
   }, [observations]);
 
   const filtered = useMemo(() => {
     const list = observations.filter((obs) => {
       if (filter === "OVERDUE") return obs.isOverdue;
+      if (filter === "ESCALATED") return Boolean(obs.cap?.escalatedAt);
       if (filter === "MAJOR_NC")
         return obs.severity === ObservationSeverity.MAJOR_NC;
       return true;
@@ -83,6 +85,7 @@ export function PriorityObservationsCard({
   const tabs: { key: QueueFilter; label: string; count: number }[] = [
     { key: "ALL", label: "All", count: counts.all },
     { key: "OVERDUE", label: "Overdue", count: counts.overdue },
+    { key: "ESCALATED", label: "Escalated", count: counts.escalated },
     { key: "MAJOR_NC", label: "Major NC", count: counts.major },
   ];
 
@@ -218,6 +221,11 @@ export function PriorityObservationsCard({
                         <SeverityBadge severity={obs.severity} />
                         {obs.isOverdue && (
                           <OverdueBadge daysOverdue={daysOverdue} />
+                        )}
+                        {obs.cap?.escalatedAt && (
+                          <span className="rounded border border-[#A63232] bg-[#A63232] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[#F4F0E6]">
+                            ESCALATED
+                          </span>
                         )}
                       </div>
                     </td>

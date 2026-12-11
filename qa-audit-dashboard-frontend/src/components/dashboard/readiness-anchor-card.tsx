@@ -30,7 +30,10 @@ export function ReadinessAnchorCard({
   }
 
   const kpis = summary?.kpis;
-  const compliance = kpis?.overallCompliancePercent ?? 0;
+  const compliance =
+    kpis?.weightedCompliancePercent ?? kpis?.overallCompliancePercent ?? 0;
+  const selfCompliance = kpis?.selfAssessedCompliancePercent ?? 0;
+  const readinessGap = kpis?.readinessGap ?? 0;
   const deltaFromTarget = compliance - 80;
   const meetsTarget = compliance >= 80;
 
@@ -84,8 +87,10 @@ export function ReadinessAnchorCard({
           <div className="font-mono text-[11px] text-[#EFE5C8] tabular-nums">
             HEC TARGET: 80.0%
           </div>
-          <div className="mt-0.5 text-[11px] text-[#F4F0E6]/60">
-            Weighted criterion score
+          <div className="mt-0.5 font-mono text-[10.5px] text-[#F4F0E6]/70 tabular-nums">
+            {selfCompliance > 0
+              ? `Self ${selfCompliance.toFixed(1)}% · Gap ${readinessGap >= 0 ? "+" : ""}${readinessGap.toFixed(1)}%`
+              : "Weighted criterion score"}
           </div>
         </div>
       </div>
@@ -144,27 +149,13 @@ export function ReadinessAnchorCard({
 
         <div className="rounded border border-[#F4F0E6]/12 bg-[#163156]/75 p-3">
           <div className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#F4F0E6]/60">
-            Total Findings
+            Open Findings
           </div>
           <div className="mt-1 font-mono text-[20px] font-medium text-[#F4F0E6] tabular-nums">
-            {totalObs}
+            {kpis?.openObservations ?? 0}
           </div>
           <div className="mt-0.5 font-mono text-[10px] text-[#DCE8E0]/80 tabular-nums">
-            {kpis?.openObservations ?? 0} open · {closedCount} closed
-          </div>
-        </div>
-
-        <div className="rounded border border-[#F4F0E6]/12 bg-[#163156]/75 p-3">
-          <div className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#F4F0E6]/60">
-            Open Severity
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2 font-mono text-[13px] font-medium tabular-nums">
-            <span className="text-[#F0DADA]">M:{kpis?.majorNcOpen ?? 0}</span>
-            <span className="text-[#F3E6CC]">m:{kpis?.minorNcOpen ?? 0}</span>
-            <span className="text-[#EFE5C8]">O:{kpis?.ofiOpen ?? 0}</span>
-          </div>
-          <div className="mt-1 font-mono text-[10px] text-[#F4F0E6]/55">
-            Major / Minor / OFI
+            M:{kpis?.majorNcOpen ?? 0} · m:{kpis?.minorNcOpen ?? 0} · O:{kpis?.ofiOpen ?? 0}
           </div>
         </div>
 
@@ -187,8 +178,29 @@ export function ReadinessAnchorCard({
           </div>
           <div className="mt-0.5 font-mono text-[10px] text-[#F0DADA]/85">
             {(kpis?.overdueCapsCount ?? 0) > 0
-              ? "Immediate escalation"
+              ? "Past target date"
               : "All on schedule"}
+          </div>
+        </div>
+
+        <div
+          className={cn(
+            "rounded border p-3",
+            (kpis?.escalatedCapsCount ?? 0) > 0
+              ? "border-[#A63232] bg-[#A63232]/30"
+              : "border-[#F4F0E6]/12 bg-[#163156]/75"
+          )}
+        >
+          <div className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#F4F0E6]/70">
+            Auto-Escalated
+          </div>
+          <div className="mt-1 font-mono text-[20px] font-medium text-[#F4F0E6] tabular-nums">
+            {kpis?.escalatedCapsCount ?? 0}
+          </div>
+          <div className="mt-0.5 font-mono text-[10px] text-[#F0DADA]/85">
+            {(kpis?.escalatedCapsCount ?? 0) > 0
+              ? "Head Office Alert"
+              : "Zero escalations"}
           </div>
         </div>
       </div>

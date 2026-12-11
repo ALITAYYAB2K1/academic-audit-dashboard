@@ -1,13 +1,20 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ArrowLeft, GraduationCap, Shield } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  FolderArchive,
+  GraduationCap,
+  Shield,
+} from "lucide-react";
+import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
-import { apiRequest } from "@/lib/api";
-import { formatPercent, getRoleLabel } from "@/lib/utils";
+import { ApiError, apiDownloadBlob, apiRequest } from "@/lib/api";
+import { cn, formatPercent, getRoleLabel } from "@/lib/utils";
 import {
   ChecklistResponse,
   CycleStatus,
@@ -25,6 +32,29 @@ function DepartmentAuditChecklistContent() {
 
   const cycleId = params.cycleId;
   const departmentId = params.departmentId;
+  const [downloadingZip, setDownloadingZip] = useState(false);
+
+  async function handleDownloadDossier() {
+    if (!checklist) return;
+    setDownloadingZip(true);
+    try {
+      const campusSlug = checklist.department.campus?.code ?? "BU";
+      const fileName = `${campusSlug}-${checklist.department.code}-${checklist.cycle.academicTerm}-dossier.zip`;
+      await apiDownloadBlob(
+        `/api/reports/cycle/${cycleId}/department/${departmentId}/dossier`,
+        fileName
+      );
+      toast.success("Audit Dossier (.ZIP) downloaded.");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to download Audit Dossier ZIP."
+      );
+    } finally {
+      setDownloadingZip(false);
+    }
+  }
 
   const {
     data: checklist,
@@ -72,7 +102,7 @@ function DepartmentAuditChecklistContent() {
       return "Auditor Mode · Can score criteria & log findings";
     }
     if (user.role === UserRole.DEPT_FOCAL_PERSON) {
-      return "Focal Person Mode · Can upload & manage evidence";
+      return "Focal Person Mode · Can self-assess & upload versioned evidence";
     }
     return "Directorate Oversight · Full read & governance access";
   })();
@@ -148,32 +178,48 @@ function DepartmentAuditChecklistContent() {
             </div>
           </div>
 
-          {/* Department Switcher */}
-          {canSwitchDepartments &&
-            (cycleSummary?.departmentCompliance?.length ?? 0) > 1 && (
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="dept-switcher"
-                  className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#4F5B6B]"
-                >
-                  Department
-                </label>
-                <select
-                  id="dept-switcher"
-                  value={departmentId}
-                  onChange={(e) =>
-                    router.push(`/audit/${cycleId}/${e.target.value}`)
-                  }
-                  className="min-w-[200px] rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-1.5 text-[12.5px] font-medium text-[#182230] focus:border-[#0D213D] focus:outline-none"
-                >
-                  {cycleSummary?.departmentCompliance.map((d) => (
-                    <option key={d.departmentId} value={d.departmentId}>
-                      [{d.departmentCode}] {d.departmentName}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* Right Controls: Download Dossier ZIP + Department Switcher */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {checklist && (
+              <button
+                type="button"
+                disabled={downloadingZip}
+                onClick={() => void handleDownloadDossier()}
+                className="inline-flex items-center gap-1.5 rounded bg-[#0D213D] px-3.5 py-1.5 text-[12px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#163156] disabled:opacity-55 cursor-pointer"
+              >
+                <FolderArchive className="h-3.5 w-3.5 text-[#D4A017]" />
+                {downloadingZip
+                  ? "Packaging ZIP..."
+                  : "Download Audit Dossier (.ZIP)"}
+              </button>
             )}
+
+            {canSwitchDepartments &&
+              (cycleSummary?.departmentCompliance?.length ?? 0) > 1 && (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="dept-switcher"
+                    className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#4F5B6B]"
+                  >
+                    Department
+                  </label>
+                  <select
+                    id="dept-switcher"
+                    value={departmentId}
+                    onChange={(e) =>
+                      router.push(`/audit/${cycleId}/${e.target.value}`)
+                    }
+                    className="min-w-[200px] rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-1.5 text-[12.5px] font-medium text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                  >
+                    {cycleSummary?.departmentCompliance.map((d) => (
+                      <option key={d.departmentId} value={d.departmentId}>
+                        [{d.campusCode}/{d.departmentCode}] {d.departmentName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+          </div>
         </div>
       </header>
 
@@ -204,19 +250,45 @@ function DepartmentAuditChecklistContent() {
           </div>
         ) : (
           <>
-            {/* Dark Ink Navy Live Compliance Score Ribbon */}
+            {/* Dark Ink Navy Live Compliance & Readiness Gap Ribbon */}
             <section className="navy-blueprint-grid rounded-md border border-[#163156] bg-[#0D213D] p-5 text-[#F4F0E6]">
-              <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-[200px_1fr_auto]">
-                <div>
-                  <div className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#D4A017]">
-                    Live Compliance Score
+              <div className="grid grid-cols-1 items-center gap-5 xl:grid-cols-[270px_1fr_auto]">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#D4A017]">
+                      Auditor Weighted
+                    </div>
+                    <div className="mt-1 font-serif text-[36px] font-semibold leading-none tracking-[-0.02em] text-[#F4F0E6] tabular-nums">
+                      {formatPercent(
+                        checklist.auditorCompliance?.weightedCompliancePercent ??
+                          checklist.compliance.compliancePercent
+                      )}
+                    </div>
+                    <div className="mt-1 font-mono text-[10.5px] text-[#F4F0E6]/65 tabular-nums">
+                      Unw: {formatPercent(checklist.compliance.compliancePercent)}
+                    </div>
                   </div>
-                  <div className="mt-1 font-serif text-[42px] font-semibold leading-none tracking-[-0.02em] text-[#F4F0E6] tabular-nums">
-                    {formatPercent(checklist.compliance.compliancePercent)}
-                  </div>
-                  <div className="mt-1.5 font-mono text-[11px] text-[#F4F0E6]/65 tabular-nums">
-                    {checklist.compliance.totalRated} / {checklist.criteria.length}{" "}
-                    criteria evaluated
+
+                  <div className="border-l border-[#F4F0E6]/15 pl-3">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#EFE5C8]/80">
+                      Self-Assessed
+                    </div>
+                    <div className="mt-1 font-serif text-[30px] font-semibold leading-none text-[#EFE5C8] tabular-nums">
+                      {formatPercent(
+                        checklist.selfCompliance?.weightedCompliancePercent ?? 0
+                      )}
+                    </div>
+                    <div
+                      className={cn(
+                        "mt-1 font-mono text-[10.5px] font-semibold tabular-nums",
+                        (checklist.readinessGap ?? 0) < 0
+                          ? "text-[#F3E6CC]"
+                          : "text-[#DCE8E0]"
+                      )}
+                    >
+                      Gap: {(checklist.readinessGap ?? 0) >= 0 ? "+" : ""}
+                      {(checklist.readinessGap ?? 0).toFixed(1)}%
+                    </div>
                   </div>
                 </div>
 
@@ -314,7 +386,7 @@ function DepartmentAuditChecklistContent() {
               ) : (
                 checklist.criteria.map((criterion) => (
                   <CriterionLedgerRow
-                    key={`${criterion.id}-${criterion.rating?.updatedAt ?? "unrated"}`}
+                    key={`${criterion.id}-${criterion.auditorRating?.updatedAt ?? "u"}-${criterion.selfRating?.updatedAt ?? "s"}`}
                     cycleId={cycleId}
                     departmentId={departmentId}
                     cycleStatus={checklist.cycle.status}

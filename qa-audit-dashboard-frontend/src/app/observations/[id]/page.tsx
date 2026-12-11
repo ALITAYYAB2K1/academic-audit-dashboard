@@ -6,25 +6,31 @@ import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Clock,
+  Download,
+  FileText,
   RotateCcw,
   Send,
   ShieldCheck,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
-import { ApiError, apiRequest } from "@/lib/api";
+import { ApiError, apiDownloadBlob, apiRequest } from "@/lib/api";
 import {
   cn,
   formatDateTime,
+  formatFileSize,
   formatFullDate,
   getRoleLabel,
 } from "@/lib/utils";
 import {
   ObservationDetail,
+  ObservationSeverity,
   ObservationStatus,
   UserRole,
 } from "@/types/api";
@@ -57,6 +63,11 @@ function ObservationDetailContent() {
   // Auditor verification state
   const [verificationRemarks, setVerificationRemarks] = useState("");
   const [verifyError, setVerifyError] = useState<string | null>(null);
+
+  // CAP Proof of Remediation Upload state
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofNotes, setProofNotes] = useState("");
+  const [proofError, setProofError] = useState<string | null>(null);
 
   const {
     data: obs,
@@ -108,6 +119,50 @@ function ObservationDetailContent() {
       );
     },
   });
+
+  const uploadCapProofMutation = useMutation({
+    mutationFn: () => {
+      if (!proofFile) throw new Error("Select a remediation proof file");
+      const formData = new FormData();
+      formData.append("file", proofFile);
+      if (proofNotes.trim()) {
+        formData.append("notes", proofNotes.trim());
+      }
+      return apiRequest(`/api/observations/${observationId}/cap/evidence`, {
+        method: "POST",
+        body: formData,
+      });
+    },
+    onSuccess: () => {
+      toast.success("CAP remediation proof file uploaded.");
+      setProofFile(null);
+      setProofNotes("");
+      setProofError(null);
+      invalidateAll();
+    },
+    onError: (err) => {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Failed to upload CAP remediation proof.";
+      setProofError(msg);
+      toast.error(msg);
+    },
+  });
+
+  async function handleDownloadCapProof(evidenceId: string, fileName: string) {
+    try {
+      await apiDownloadBlob(
+        `/api/observations/cap-evidence/${evidenceId}/download`,
+        fileName
+      );
+      toast.success(`Downloaded ${fileName}`);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to download proof file."
+      );
+    }
+  }
 
   const verifyCapMutation = useMutation({
     mutationFn: (decision: "CLOSE" | "REOPEN") =>
@@ -167,10 +222,21 @@ function ObservationDetailContent() {
     (obs?.status === ObservationStatus.OPEN ||
       obs?.status === ObservationStatus.REOPENED);
 
+  const canUploadCapProof =
+    Boolean(obs?.cap) &&
+    user?.role === UserRole.DEPT_FOCAL_PERSON &&
+    user.departmentId === obs?.departmentId &&
+    (obs?.status === ObservationStatus.CAP_SUBMITTED ||
+      obs?.status === ObservationStatus.REOPENED);
+
   const canVerifyCap =
     Boolean(obs) &&
     user?.role === UserRole.AUDITOR &&
     obs?.status === ObservationStatus.CAP_SUBMITTED;
+
+  const capProofs = obs?.cap?.evidences ?? [];
+  const majorNcNeedsProof =
+    obs?.severity === ObservationSeverity.MAJOR_NC && capProofs.length === 0;
 
   return (
     <AppShell>
@@ -390,6 +456,145 @@ function ObservationDetailContent() {
                             </p>
                           </div>
                         )}
+
+                        {/* Remediation Proof Vault (CapEvidence) */}
+                        <div className="border-t border-[#CFC6B4] pt-4">
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+                              Remediation Proof Vault ({capProofs.length})
+                            </span>
+                            {obs.severity === ObservationSeverity.MAJOR_NC && (
+                              <span
+                                className={cn(
+                                  "rounded border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                                  capProofs.length > 0
+                                    ? "border-[#3E6250]/40 bg-[#DCE8E0] text-[#284436]"
+                                    : "border-[#A63232]/40 bg-[#F0DADA] text-[#8B2626]"
+                                )}
+                              >
+                                {capProofs.length > 0
+                                  ? "MAJOR NC PROOF ATTACHED"
+                                  : "PROOF REQUIRED FOR CLOSURE"}
+                              </span>
+                            )}
+                          </div>
+
+                          {capProofs.length === 0 ? (
+                            <div className="rounded border border-dashed border-[#CFC6B4] bg-[#EFEAE0]/60 px-3.5 py-3 text-[12px] text-[#4F5B6B]">
+                              No remediation proof files uploaded yet.
+                              {obs.severity === ObservationSeverity.MAJOR_NC && (
+                                <span className="ml-1 font-semibold text-[#8B2626]">
+                                  At least one remediation proof document is required before an Auditor can close a Major NC.
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <ul className="space-y-2">
+                              {capProofs.map((ev) => (
+                                <li
+                                  key={ev.id}
+                                  className="flex items-center justify-between gap-2 rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <FileText className="h-3.5 w-3.5 shrink-0 text-[#0D213D]" />
+                                      <span className="truncate text-[12.5px] font-semibold text-[#182230]">
+                                        {ev.fileName}
+                                      </span>
+                                    </div>
+                                    <div className="mt-0.5 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                                      {formatFileSize(ev.sizeBytes)}
+                                      {ev.uploadedBy
+                                        ? ` · ${ev.uploadedBy.fullName}`
+                                        : ""}
+                                      {ev.notes ? ` · ${ev.notes}` : ""}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleDownloadCapProof(
+                                        ev.id,
+                                        ev.fileName
+                                      )
+                                    }
+                                    className="inline-flex shrink-0 items-center gap-1 rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1 text-[11px] font-semibold text-[#0D213D] hover:border-[#0D213D] hover:bg-[#0D213D] hover:text-[#F4F0E6] cursor-pointer"
+                                  >
+                                    <Download className="h-3 w-3" />
+                                    Download
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {canUploadCapProof && (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                if (!proofFile) {
+                                  setProofError(
+                                    "Select a file (.pdf, .png, .jpg, .jpeg, .docx, <= 5 MB)."
+                                  );
+                                  return;
+                                }
+                                uploadCapProofMutation.mutate();
+                              }}
+                              className="mt-3 space-y-2.5 rounded border border-dashed border-[#0D213D]/50 bg-[#EFEAE0]/75 p-3.5"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="text-[12px] font-semibold text-[#0D213D]">
+                                  Upload Remediation Proof File
+                                </span>
+                                <span className="font-mono text-[10px] text-[#4F5B6B]">
+                                  PDF / Image / DOCX · Max 5 MB
+                                </span>
+                              </div>
+                              {proofError && (
+                                <div className="rounded border border-[#A63232]/40 bg-[#F0DADA] px-2.5 py-1.5 text-[11.5px] text-[#8B2626]">
+                                  {proofError}
+                                </div>
+                              )}
+                              <input
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg,.docx"
+                                onChange={(e) => {
+                                  setProofError(null);
+                                  const f = e.target.files?.[0] ?? null;
+                                  if (f && f.size > 5 * 1024 * 1024) {
+                                    setProofFile(null);
+                                    setProofError("File exceeds 5 MB limit.");
+                                    return;
+                                  }
+                                  setProofFile(f);
+                                }}
+                                className="w-full rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1.5 text-[12px] file:mr-2.5 file:rounded file:border-0 file:bg-[#0D213D] file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-[#F4F0E6]"
+                              />
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={proofNotes}
+                                  onChange={(e) => setProofNotes(e.target.value)}
+                                  placeholder="Proof notes (optional)..."
+                                  className="min-w-0 flex-1 rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2.5 py-1.5 text-[12px]"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={
+                                    !proofFile ||
+                                    uploadCapProofMutation.isPending
+                                  }
+                                  className="inline-flex shrink-0 items-center gap-1.5 rounded bg-[#0D213D] px-3 py-1.5 text-[12px] font-semibold text-[#F4F0E6] hover:bg-[#163156] disabled:opacity-55 cursor-pointer"
+                                >
+                                  <Upload className="h-3.5 w-3.5 text-[#D4A017]" />
+                                  {uploadCapProofMutation.isPending
+                                    ? "Uploading..."
+                                    : "Upload Proof"}
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
                       </>
                     ) : (
                       !canSubmitCap && (
@@ -518,6 +723,19 @@ function ObservationDetailContent() {
                     </div>
 
                     <div className="space-y-4 p-5">
+                      {majorNcNeedsProof && (
+                        <div className="flex items-start gap-2.5 rounded border border-[#A63232]/45 bg-[#F0DADA] px-3.5 py-2.5 text-[12.5px] text-[#8B2626]">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span>
+                            <strong>Major NC Closure Blocked:</strong> At least
+                            one remediation proof document must be uploaded to
+                            the CAP before this observation can be verified and
+                            closed. You may still Reject &amp; Reopen with
+                            remarks.
+                          </span>
+                        </div>
+                      )}
+
                       {verifyError && (
                         <div className="rounded border border-[#A63232]/45 bg-[#F0DADA] px-3.5 py-2 text-[12.5px] text-[#8B2626]">
                           {verifyError}
@@ -560,9 +778,11 @@ function ObservationDetailContent() {
 
                         <button
                           type="button"
-                          disabled={verifyCapMutation.isPending}
+                          disabled={
+                            verifyCapMutation.isPending || majorNcNeedsProof
+                          }
                           onClick={() => handleVerify("CLOSE")}
-                          className="inline-flex items-center gap-1.5 rounded bg-[#3E6250] px-4 py-2 text-[12.5px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#284436] disabled:opacity-55 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded bg-[#3E6250] px-4 py-2 text-[12.5px] font-semibold text-[#F4F0E6] transition-colors hover:bg-[#284436] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Verify &amp; Close Observation
@@ -639,6 +859,27 @@ function ObservationDetailContent() {
                         {obs.closedAt ? formatFullDate(obs.closedAt) : "Open"}
                       </dd>
                     </div>
+                    {obs.cap?.escalatedAt && (
+                      <div className="flex items-center justify-between gap-2 py-2.5">
+                        <dt className="text-[#4F5B6B]">Escalation</dt>
+                        <dd className="rounded border border-[#A63232] bg-[#F0DADA] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#8B2626] tabular-nums">
+                          Escalated {formatFullDate(obs.cap.escalatedAt)}
+                        </dd>
+                      </div>
+                    )}
+                    {obs.carriedFromObservationId && (
+                      <div className="flex items-center justify-between gap-2 py-2.5">
+                        <dt className="text-[#4F5B6B]">Carried From</dt>
+                        <dd>
+                          <Link
+                            href={`/observations/${obs.carriedFromObservationId}`}
+                            className="font-mono text-[11px] font-semibold text-[#0D213D] underline hover:text-[#B8860B]"
+                          >
+                            Prior Finding →
+                          </Link>
+                        </dd>
+                      </div>
+                    )}
                   </dl>
                 </section>
 

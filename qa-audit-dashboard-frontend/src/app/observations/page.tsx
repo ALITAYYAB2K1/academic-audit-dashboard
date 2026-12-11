@@ -17,6 +17,7 @@ import { apiRequest } from "@/lib/api";
 import { cn, formatShortDate } from "@/lib/utils";
 import {
   AuditCycle,
+  Campus,
   Department,
   ObservationSeverity,
   ObservationStatus,
@@ -39,6 +40,7 @@ function ObservationsContent() {
   const initialSeverity = searchParams.get("severity") ?? "";
 
   const [cycleId, setCycleId] = useState<string>("");
+  const [campusId, setCampusId] = useState<string>("");
   const [departmentId, setDepartmentId] = useState<string>("");
   const [severity, setSeverity] = useState<string>(initialSeverity);
   const [status, setStatus] = useState<string>(initialStatus);
@@ -57,10 +59,17 @@ function ObservationsContent() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  const isSuperAdmin = user?.role === UserRole.SUPER_ADMIN;
   const canFilterDept =
-    user?.role === UserRole.SUPER_ADMIN ||
+    isSuperAdmin ||
     user?.role === UserRole.CAMPUS_ADMIN ||
     user?.role === UserRole.AUDITOR;
+
+  const { data: campuses = [] } = useQuery({
+    queryKey: ["campuses"],
+    queryFn: () => apiRequest<Campus[]>("/api/campuses"),
+    enabled: isAuthenticated && isSuperAdmin,
+  });
 
   const { data: cycles = [] } = useQuery({
     queryKey: ["cycles"],
@@ -79,6 +88,7 @@ function ObservationsContent() {
       "observations",
       {
         cycleId,
+        campusId,
         departmentId,
         severity,
         status,
@@ -92,6 +102,7 @@ function ObservationsContent() {
       apiRequest<PaginatedObservationsResponse>("/api/observations", {
         params: {
           cycleId: cycleId || undefined,
+          campusId: isSuperAdmin && campusId ? campusId : undefined,
           departmentId: departmentId || undefined,
           severity: severity || undefined,
           status: status || undefined,
@@ -108,11 +119,18 @@ function ObservationsContent() {
   const meta = obsResp?.meta ?? { total: 0, page: 1, limit, totalPages: 0 };
 
   const hasActiveFilters = Boolean(
-    cycleId || departmentId || severity || status || overdueOnly || searchInput
+    cycleId ||
+      campusId ||
+      departmentId ||
+      severity ||
+      status ||
+      overdueOnly ||
+      searchInput
   );
 
   function clearFilters() {
     setCycleId("");
+    setCampusId("");
     setDepartmentId("");
     setSeverity("");
     setStatus("");
@@ -184,6 +202,30 @@ function ObservationsContent() {
                 ))}
               </select>
             </div>
+
+            {/* Campus Filter (SUPER_ADMIN) */}
+            {isSuperAdmin && (
+              <div>
+                <label className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
+                  Campus
+                </label>
+                <select
+                  value={campusId}
+                  onChange={(e) => {
+                    setCampusId(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-2.5 py-1.5 text-[12.5px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                >
+                  <option value="">All Campuses</option>
+                  {campuses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      [{c.code}] {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Department Filter */}
             {canFilterDept && (
@@ -365,6 +407,21 @@ function ObservationsContent() {
                           <div className="mt-0.5 line-clamp-1 text-[11.5px] text-[#4F5B6B]">
                             {obs.description}
                           </div>
+                          {(obs.carriedFromObservationId ||
+                            obs.cap?.escalatedAt) && (
+                            <div className="mt-1 flex flex-wrap gap-1.5">
+                              {obs.carriedFromObservationId && (
+                                <span className="rounded border border-[#B8860B]/40 bg-[#EFE5C8] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#7A5907]">
+                                  Carried Forward
+                                </span>
+                              )}
+                              {obs.cap?.escalatedAt && (
+                                <span className="rounded border border-[#A63232] bg-[#A63232] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#F4F0E6]">
+                                  ESCALATED
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-4 py-3 align-top">
