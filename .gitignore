@@ -39,6 +39,10 @@ out/
 **/uploads/*
 !**/uploads/.gitkeep
 
+# Design mockups & AI agent config
+UI_Screens/
+.agents/
+
 # Testing & coverage
 coverage/
 .nyc_output/
@@ -88,4 +92,5 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-/qa-ad
+
+qa-audit-dashboard-frontend/UI_Screens
