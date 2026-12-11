@@ -1,0 +1,91 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+**/.yarn/cache/
+**/.yarn/unplugged/
+**/.yarn/build-state.yml
+**/.yarn/install-state.gz
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.crt
+
+# Build & compilation outputs (NestJS / TypeScript / Frontend)
+dist/
+build/
+out/
+.next/
+.nuxt/
+.vite/
+.svelte-kit/
+.turbo/
+.vercel/
+*.tsbuildinfo
+
+# Prisma generated client & local DB files
+**/src/generated/prisma/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Local file uploads (keep folder structure via .gitkeep if present)
+**/uploads/*
+!**/uploads/.gitkeep
+
+# Testing & coverage
+coverage/
+.nyc_output/
+junit.xml
+test-results/
+playwright-report/
+
+# Logs & runtime files
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.pid
+*.seed
+*.pid.lock
+
+# Caches & temporary files
+.cache/
+.eslintcache
+.stylelintcache
+.prettiercache
+.parcel-cache/
+tmp/
+temp/
+
+# IDEs & editors
+**/.vscode/*
+!**/.vscode/extensions.json
+!**/.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+/qa-ad

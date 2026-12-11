@@ -1,0 +1,271 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  QA_ADMIN
+  AUDITOR
+  DEPT_FOCAL_PERSON
+
+  @@map("user_role")
+}
+
+enum CycleStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+
+  @@map("cycle_status")
+}
+
+enum RatingValue {
+  COMPLIANT
+  PARTIALLY_COMPLIANT
+  NON_COMPLIANT
+  NA
+
+  @@map("rating_value")
+}
+
+enum ObservationSeverity {
+  MAJOR_NC
+  MINOR_NC
+  OFI
+
+  @@map("observation_severity")
+}
+
+enum ObservationStatus {
+  OPEN
+  CAP_SUBMITTED
+  VERIFIED_CLOSED
+  REOPENED
+
+  @@map("observation_status")
+}
+
+enum CapStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+
+  @@map("cap_status")
+}
+
+model Department {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(150)
+  faculty   String   @db.VarChar(150)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  users        User[]
+  assignments  AuditAssignment[]
+  evidences    Evidence[]
+  ratings      CriterionRating[]
+  observations Observation[]
+
+  @@map("departments")
+}
+
+model User {
+  id           String      @id @default(uuid()) @db.Uuid
+  email        String      @unique @db.VarChar(255)
+  passwordHash String      @map("password_hash") @db.VarChar(255)
+  fullName     String      @map("full_name") @db.VarChar(150)
+  role         UserRole
+  departmentId String?     @map("department_id") @db.Uuid
+  isActive     Boolean     @default(true) @map("is_active")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  department          Department?            @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdCycles       AuditCycle[]           @relation("CycleCreator")
+  auditorAssignments  AuditAssignment[]      @relation("AssignedAuditor")
+  uploadedEvidences   Evidence[]             @relation("EvidenceUploader")
+  givenRatings        CriterionRating[]      @relation("RatingAuditor")
+  createdObservations Observation[]          @relation("ObservationAuditor")
+  submittedCaps       CorrectiveActionPlan[] @relation("CapSubmitter")
+  verifiedCaps        CorrectiveActionPlan[] @relation("CapVerifier")
+  auditLogs           AuditLog[]
+
+  @@index([role])
+  @@index([departmentId])
+  @@map("users")
+}
+
+model AuditCycle {
+  id           String      @id @default(uuid()) @db.Uuid
+  title        String      @db.VarChar(200)
+  academicTerm String      @map("academic_term") @db.VarChar(50)
+  startDate    DateTime    @map("start_date") @db.Timestamptz
+  endDate      DateTime    @map("end_date") @db.Timestamptz
+  status       CycleStatus @default(DRAFT)
+  createdById  String      @map("created_by_id") @db.Uuid
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  createdBy    User              @relation("CycleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  criteria     Criterion[]
+  assignments  AuditAssignment[]
+  evidences    Evidence[]
+  ratings      CriterionRating[]
+  observations Observation[]
+
+  @@index([status])
+  @@map("audit_cycles")
+}
+
+model AuditAssignment {
+  id           String   @id @default(uuid()) @db.Uuid
+  cycleId      String   @map("cycle_id") @db.Uuid
+  departmentId String   @map("department_id") @db.Uuid
+  auditorId    String   @map("auditor_id") @db.Uuid
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz
+
+  cycle      AuditCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  auditor    User       @relation("AssignedAuditor", fields: [auditorId], references: [id], onDelete: Restrict)
+
+  @@unique([cycleId, departmentId, auditorId])
+  @@index([auditorId])
+  @@index([departmentId])
+  @@map("audit_assignments")
+}
+
+model Criterion {
+  id          String   @id @default(uuid()) @db.Uuid
+  cycleId     String   @map("cycle_id") @db.Uuid
+  code        String   @db.VarChar(30)
+  category    String   @db.VarChar(100)
+  title       String   @db.VarChar(255)
+  description String   @db.Text
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  cycle        AuditCycle        @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  evidences    Evidence[]
+  ratings      CriterionRating[]
+  observations Observation[]
+
+  @@unique([cycleId, code])
+  @@index([cycleId, sortOrder])
+  @@map("criteria")
+}
+
+model Evidence {
+  id           String   @id @default(uuid()) @db.Uuid
+  cycleId      String   @map("cycle_id") @db.Uuid
+  departmentId String   @map("department_id") @db.Uuid
+  criterionId  String   @map("criterion_id") @db.Uuid
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  fileName     String   @map("file_name") @db.VarChar(255)
+  storedName   String   @unique @map("stored_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  notes        String?  @db.Text
+  uploadedAt   DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+
+  cycle      AuditCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  criterion  Criterion  @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  uploadedBy User       @relation("EvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([cycleId, departmentId, criterionId])
+  @@map("evidences")
+}
+
+model CriterionRating {
+  id           String      @id @default(uuid()) @db.Uuid
+  cycleId      String      @map("cycle_id") @db.Uuid
+  departmentId String      @map("department_id") @db.Uuid
+  criterionId  String      @map("criterion_id") @db.Uuid
+  auditorId    String      @map("auditor_id") @db.Uuid
+  rating       RatingValue
+  remarks      String?     @db.Text
+  ratedAt      DateTime    @default(now()) @map("rated_at") @db.Timestamptz
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  cycle      AuditCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  criterion  Criterion  @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  auditor    User       @relation("RatingAuditor", fields: [auditorId], references: [id], onDelete: Restrict)
+
+  @@unique([cycleId, departmentId, criterionId])
+  @@index([cycleId, departmentId])
+  @@map("criterion_ratings")
+}
+
+model Observation {
+  id           String              @id @default(uuid()) @db.Uuid
+  cycleId      String              @map("cycle_id") @db.Uuid
+  departmentId String              @map("department_id") @db.Uuid
+  criterionId  String              @map("criterion_id") @db.Uuid
+  auditorId    String              @map("auditor_id") @db.Uuid
+  severity     ObservationSeverity
+  title        String              @db.VarChar(255)
+  description  String              @db.Text
+  status       ObservationStatus   @default(OPEN)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  closedAt     DateTime?           @map("closed_at") @db.Timestamptz
+
+  cycle      AuditCycle            @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  department Department            @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  criterion  Criterion             @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  auditor    User                  @relation("ObservationAuditor", fields: [auditorId], references: [id], onDelete: Restrict)
+  cap        CorrectiveActionPlan?
+
+  @@index([cycleId, departmentId, status])
+  @@index([severity])
+  @@map("observations")
+}
+
+model CorrectiveActionPlan {
+  id                  String    @id @default(uuid()) @db.Uuid
+  observationId       String    @unique @map("observation_id") @db.Uuid
+  submittedById       String    @map("submitted_by_id") @db.Uuid
+  rootCause           String    @map("root_cause") @db.Text
+  correctiveAction    String    @map("corrective_action") @db.Text
+  responsiblePerson   String    @map("responsible_person") @db.VarChar(150)
+  targetDate          DateTime  @map("target_date") @db.Timestamptz
+  status              CapStatus @default(SUBMITTED)
+  revisionCount       Int       @default(1) @map("revision_count")
+  verificationRemarks String?   @map("verification_remarks") @db.Text
+  verifiedById        String?   @map("verified_by_id") @db.Uuid
+  verifiedAt          DateTime? @map("verified_at") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  observation Observation @relation(fields: [observationId], references: [id], onDelete: Cascade)
+  submittedBy User        @relation("CapSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  verifiedBy  User?       @relation("CapVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([targetDate, status])
+  @@map("corrective_action_plans")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String   @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(100)
+  entityType String   @map("entity_type") @db.VarChar(60)
+  entityId   String   @map("entity_id") @db.Uuid
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
