@@ -58,7 +58,9 @@ function ObservationsContent() {
   }, [searchInput]);
 
   const canFilterDept =
-    user?.role === UserRole.QA_ADMIN || user?.role === UserRole.AUDITOR;
+    user?.role === UserRole.SUPER_ADMIN ||
+    user?.role === UserRole.CAMPUS_ADMIN ||
+    user?.role === UserRole.AUDITOR;
 
   const { data: cycles = [] } = useQuery({
     queryKey: ["cycles"],
@@ -325,7 +327,7 @@ function ObservationsContent() {
                     <tr className="border-b border-[#CFC6B4] bg-[#E2DACB] text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#4F5B6B]">
                       <th className="w-24 px-4 py-2.5">Criterion</th>
                       <th className="px-4 py-2.5">Observation Title</th>
-                      <th className="w-28 px-4 py-2.5">Dept</th>
+                      <th className="w-36 px-4 py-2.5">Campus / Dept</th>
                       <th className="w-28 px-4 py-2.5">Severity</th>
                       <th className="w-36 px-4 py-2.5">Status</th>
                       <th className="w-36 px-4 py-2.5">CAP Target</th>
@@ -366,9 +368,23 @@ function ObservationsContent() {
                         </td>
 
                         <td className="px-4 py-3 align-top">
-                          <span className="font-mono text-[11.5px] font-semibold text-[#0D213D]">
-                            {obs.department.code}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {obs.department.campus?.code && (
+                              <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#F4F0E6]">
+                                {obs.department.campus.code}
+                              </span>
+                            )}
+                            <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0D213D]">
+                              {obs.department.code}
+                            </span>
+                          </div>
+                          {obs.program && (
+                            <div className="mt-1">
+                              <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#284436]">
+                                {obs.program.code}
+                              </span>
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-4 py-3 align-top">

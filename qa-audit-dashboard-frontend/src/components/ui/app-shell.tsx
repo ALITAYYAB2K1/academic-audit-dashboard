@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Building2,
   CalendarRange,
   ClipboardCheck,
   LayoutDashboard,
@@ -16,7 +17,7 @@ import {
 import { useAuth } from "@/context/auth-context";
 import { apiRequest } from "@/lib/api";
 import { cn, getRoleLabel } from "@/lib/utils";
-import type { DashboardSummary } from "@/types/api";
+import { DashboardSummary, UserRole } from "@/types/api";
 import { BuCrest } from "@/components/ui/bu-crest";
 
 interface AppShellProps {
@@ -78,12 +79,24 @@ export function AppShell({ children }: AppShellProps) {
   const overdueCount = navSummary?.kpis.overdueCapsCount ?? 0;
   const openObsCount = navSummary?.kpis.openObservations ?? 0;
 
+  const isOrgAdmin =
+    user.role === UserRole.SUPER_ADMIN || user.role === UserRole.CAMPUS_ADMIN;
+
   const navItems: NavItem[] = [
     {
       href: "/dashboard",
       label: "Audit Overview",
       icon: LayoutDashboard,
     },
+    ...(isOrgAdmin
+      ? [
+          {
+            href: "/organization",
+            label: "Organization",
+            icon: Building2,
+          },
+        ]
+      : []),
     {
       href: "/cycles",
       label: "Cycles & Planning",
@@ -102,6 +115,13 @@ export function AppShell({ children }: AppShellProps) {
       badgeIsAlert: overdueCount > 0,
     },
   ];
+
+  const campusBadgeLabel =
+    user.role === UserRole.SUPER_ADMIN
+      ? "BU HEAD OFFICE · ALL CAMPUSES"
+      : user.campus?.name
+      ? user.campus.name.toUpperCase()
+      : "BU CAMPUS";
 
   const isNavActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
@@ -205,9 +225,14 @@ export function AppShell({ children }: AppShellProps) {
             <span className="rounded border border-[#B8860B]/40 bg-[#B8860B]/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-[#EFE5C8]">
               {getRoleLabel(user.role)}
             </span>
-            <span className="rounded border border-[#3E6250]/60 bg-[#3E6250]/35 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#DCE8E0]">
-              {user.department?.code ?? "E-8 CAMPUS"}
-            </span>
+            {user.department?.code && (
+              <span className="rounded border border-[#3E6250]/60 bg-[#3E6250]/35 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#DCE8E0]">
+                {user.department.code}
+              </span>
+            )}
+          </div>
+          <div className="mt-1.5 truncate rounded border border-[#F4F0E6]/12 bg-[#0D213D]/80 px-1.5 py-0.5 font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#DCE8E0]">
+            {campusBadgeLabel}
           </div>
           <button
             type="button"

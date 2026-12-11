@@ -1,7 +1,15 @@
 export enum UserRole {
-  QA_ADMIN = "QA_ADMIN",
+  SUPER_ADMIN = "SUPER_ADMIN",
+  CAMPUS_ADMIN = "CAMPUS_ADMIN",
   AUDITOR = "AUDITOR",
   DEPT_FOCAL_PERSON = "DEPT_FOCAL_PERSON",
+}
+
+export enum ProgramLevel {
+  UNDERGRADUATE = "UNDERGRADUATE",
+  GRADUATE = "GRADUATE",
+  POSTGRADUATE = "POSTGRADUATE",
+  DIPLOMA = "DIPLOMA",
 }
 
 export enum CycleStatus {
@@ -38,21 +46,64 @@ export enum CapStatus {
   REJECTED = "REJECTED",
 }
 
+export interface CampusSummary {
+  id: string;
+  code: string;
+  name: string;
+  city?: string;
+  type?: string;
+}
+
+export interface Campus extends CampusSummary {
+  city: string;
+  type: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  _count?: {
+    departments: number;
+    users: number;
+  };
+}
+
+export interface ProgramSummary {
+  id: string;
+  code: string;
+  name: string;
+  level?: ProgramLevel;
+  accreditationBody?: string | null;
+}
+
+export interface Program extends ProgramSummary {
+  departmentId: string;
+  level: ProgramLevel;
+  accreditationBody: string | null;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface DepartmentSummary {
   id: string;
   code: string;
   name: string;
   faculty?: string;
+  campusId?: string;
+  campus?: CampusSummary;
 }
 
 export interface Department extends DepartmentSummary {
+  campusId: string;
   faculty: string;
+  campus?: CampusSummary;
+  programs?: Program[];
   createdAt?: string;
   updatedAt?: string;
   _count?: {
     users?: number;
     assignments?: number;
     observations?: number;
+    programs?: number;
   };
 }
 
@@ -61,8 +112,10 @@ export interface User {
   email: string;
   fullName: string;
   role: UserRole;
+  campusId: string | null;
   departmentId: string | null;
   isActive?: boolean;
+  campus: CampusSummary | null;
   department: DepartmentSummary | null;
 }
 
@@ -108,6 +161,8 @@ export interface AuditCycle {
   startDate: string;
   endDate: string;
   status: CycleStatus;
+  campusId?: string | null;
+  campus?: CampusSummary | null;
   createdById?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -129,6 +184,7 @@ export interface Evidence {
   id: string;
   cycleId: string;
   departmentId: string;
+  programId: string | null;
   criterionId: string;
   uploadedById: string;
   fileName: string;
@@ -137,6 +193,7 @@ export interface Evidence {
   sizeBytes: number;
   notes: string | null;
   uploadedAt: string;
+  program?: ProgramSummary | null;
   uploadedBy?: {
     id: string;
     fullName: string;
@@ -198,6 +255,7 @@ export interface Observation {
   id: string;
   cycleId: string;
   departmentId: string;
+  programId: string | null;
   criterionId: string;
   auditorId: string;
   severity: ObservationSeverity;
@@ -209,6 +267,7 @@ export interface Observation {
   closedAt: string | null;
   isOverdue: boolean;
   department: DepartmentSummary;
+  program?: ProgramSummary | null;
   criterion: {
     id: string;
     code: string;
@@ -243,9 +302,23 @@ export interface DashboardDepartmentCompliance {
   departmentId: string;
   departmentCode: string;
   departmentName: string;
+  campusId: string;
+  campusCode: string;
+  campusName: string;
   compliancePercent: number;
   ratedCriteria: number;
   totalCriteria: number;
+  openObservations: number;
+  overdueCaps: number;
+}
+
+export interface DashboardCampusComparison {
+  campusId: string;
+  campusCode: string;
+  campusName: string;
+  city: string;
+  departmentCount: number;
+  compliancePercent: number;
   openObservations: number;
   overdueCaps: number;
 }
@@ -256,6 +329,8 @@ export interface DashboardOverdueCap {
   severity: ObservationSeverity;
   departmentCode: string;
   departmentName: string;
+  campusCode: string;
+  programCode: string | null;
   responsiblePerson: string;
   targetDate: string;
   daysOverdue: number;
@@ -270,6 +345,7 @@ export interface DashboardSummary {
     startDate: string;
     endDate: string;
     status: CycleStatus;
+    campusId?: string | null;
   } | null;
   kpis: {
     overallCompliancePercent: number;
@@ -283,6 +359,7 @@ export interface DashboardSummary {
     overdueCapsCount: number;
   };
   departmentCompliance: DashboardDepartmentCompliance[];
+  campusComparison: DashboardCampusComparison[];
   observationsBySeverity: Record<ObservationSeverity, number>;
   observationsByStatus: Record<ObservationStatus, number>;
   overdueCaps: DashboardOverdueCap[];
@@ -318,6 +395,7 @@ export interface ChecklistCriterion extends Criterion {
   evidences: Evidence[];
   rating: CriterionRating | null;
   observations: (Omit<Observation, "department" | "criterion" | "isOverdue"> & {
+    program?: ProgramSummary | null;
     auditor: { id: string; fullName: string; email: string };
     cap: CorrectiveActionPlan | null;
   })[];
@@ -337,6 +415,9 @@ export interface ChecklistResponse {
     code: string;
     name: string;
     faculty: string;
+    campusId: string;
+    campus?: CampusSummary;
+    programs: ProgramSummary[];
   };
   compliance: ComplianceStats;
   criteria: ChecklistCriterion[];

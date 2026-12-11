@@ -20,6 +20,7 @@ import {
   ChecklistCriterion,
   CycleStatus,
   ObservationSeverity,
+  ProgramSummary,
   RatingValue,
   UserRole,
 } from "@/types/api";
@@ -63,6 +64,7 @@ interface CriterionLedgerRowProps {
   departmentId: string;
   cycleStatus: CycleStatus;
   criterion: ChecklistCriterion;
+  programs: ProgramSummary[];
   userRole: UserRole;
   userDepartmentId: string | null;
 }
@@ -72,6 +74,7 @@ export function CriterionLedgerRow({
   departmentId,
   cycleStatus,
   criterion,
+  programs,
   userRole,
   userDepartmentId,
 }: CriterionLedgerRowProps) {
@@ -84,7 +87,8 @@ export function CriterionLedgerRow({
     isCycleActive;
 
   const canDeleteEvidence =
-    userRole === UserRole.QA_ADMIN ||
+    userRole === UserRole.SUPER_ADMIN ||
+    userRole === UserRole.CAMPUS_ADMIN ||
     (userRole === UserRole.DEPT_FOCAL_PERSON &&
       userDepartmentId === departmentId &&
       isCycleActive);
@@ -102,6 +106,7 @@ export function CriterionLedgerRow({
   // Evidence Upload Modal state
   const [uploadOpen, setUploadOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [evidenceProgramId, setEvidenceProgramId] = useState("");
   const [notes, setNotes] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
 
@@ -110,6 +115,7 @@ export function CriterionLedgerRow({
   const [obsSeverity, setObsSeverity] = useState<ObservationSeverity>(
     ObservationSeverity.MINOR_NC
   );
+  const [obsProgramId, setObsProgramId] = useState("");
   const [obsTitle, setObsTitle] = useState("");
   const [obsDescription, setObsDescription] = useState("");
 
@@ -150,6 +156,9 @@ export function CriterionLedgerRow({
       formData.append("file", file);
       formData.append("cycleId", cycleId);
       formData.append("criterionId", criterion.id);
+      if (evidenceProgramId) {
+        formData.append("programId", evidenceProgramId);
+      }
       if (notes.trim()) {
         formData.append("notes", notes.trim());
       }
@@ -162,6 +171,7 @@ export function CriterionLedgerRow({
       toast.success(`Evidence uploaded for ${criterion.code}.`);
       setUploadOpen(false);
       setFile(null);
+      setEvidenceProgramId("");
       setNotes("");
       setFileError(null);
       invalidateChecklist();
@@ -196,6 +206,7 @@ export function CriterionLedgerRow({
           cycleId,
           departmentId,
           criterionId: criterion.id,
+          programId: obsProgramId || undefined,
           severity: obsSeverity,
           title: obsTitle.trim(),
           description: obsDescription.trim(),
@@ -204,6 +215,7 @@ export function CriterionLedgerRow({
     onSuccess: () => {
       toast.success(`Observation logged against ${criterion.code}.`);
       setObsOpen(false);
+      setObsProgramId("");
       setObsTitle("");
       setObsDescription("");
       setObsSeverity(ObservationSeverity.MINOR_NC);
@@ -316,6 +328,11 @@ export function CriterionLedgerRow({
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
                         <span>{formatFileSize(ev.sizeBytes)}</span>
+                        {ev.program && (
+                          <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#284436]">
+                            {ev.program.code}
+                          </span>
+                        )}
                         {ev.uploadedBy && (
                           <>
                             <span>·</span>
@@ -474,6 +491,11 @@ export function CriterionLedgerRow({
                       severity={obs.severity}
                       className="px-1.5 py-0 text-[9.5px]"
                     />
+                    {obs.program && (
+                      <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0 font-mono text-[9.5px] font-semibold text-[#284436]">
+                        {obs.program.code}
+                      </span>
+                    )}
                     <span className="truncate font-medium text-[#182230]">
                       {obs.title}
                     </span>
@@ -534,6 +556,26 @@ export function CriterionLedgerRow({
                   </p>
                 )}
               </div>
+
+              {programs.length > 0 && (
+                <div>
+                  <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                    Target Degree Program
+                  </label>
+                  <select
+                    value={evidenceProgramId}
+                    onChange={(e) => setEvidenceProgramId(e.target.value)}
+                    className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[12.5px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                  >
+                    <option value="">Department-Wide</option>
+                    {programs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} — {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
@@ -634,6 +676,26 @@ export function CriterionLedgerRow({
                   ))}
                 </div>
               </div>
+
+              {programs.length > 0 && (
+                <div>
+                  <label className="mb-1 block text-[12px] font-semibold text-[#182230]">
+                    Target Degree Program
+                  </label>
+                  <select
+                    value={obsProgramId}
+                    onChange={(e) => setObsProgramId(e.target.value)}
+                    className="w-full rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-2 text-[12.5px] text-[#182230] focus:border-[#0D213D] focus:outline-none"
+                  >
+                    <option value="">Department-Wide</option>
+                    {programs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} — {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="mb-1 block text-[12px] font-semibold text-[#182230]">

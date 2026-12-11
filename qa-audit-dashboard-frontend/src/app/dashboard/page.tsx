@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Building2,
   Download,
   FileSpreadsheet,
   FileText,
@@ -12,15 +13,16 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
 import { apiDownloadBlob, apiRequest, ApiError } from "@/lib/api";
-import { formatShortDate } from "@/lib/utils";
+import { cn, formatPercent, formatShortDate } from "@/lib/utils";
 import {
   AuditCycle,
+  Campus,
   DashboardSummary,
   PaginatedObservationsResponse,
   UserRole,
 } from "@/types/api";
 import { AppShell } from "@/components/ui/app-shell";
-import { CycleStatusBadge } from "@/components/ui/status-badge";
+import { CycleStatusBadge, OverdueBadge } from "@/components/ui/status-badge";
 import { PipelineFlowchart } from "@/components/ui/pipeline-flowchart";
 import { DepartmentBenchmarkCard } from "@/components/dashboard/department-benchmark-card";
 import { PriorityObservationsCard } from "@/components/dashboard/priority-observations-card";
@@ -29,10 +31,19 @@ import { ObservationsBreakdownCard } from "@/components/dashboard/observations-b
 
 export default function DashboardPage() {
   const { user, isAuthenticated } = useAuth();
+  const isSuperAdmin = user?.role === UserRole.SUPER_ADMIN;
   const [selectedCycleId, setSelectedCycleId] = useState<string>("");
+  const [selectedCampusId, setSelectedCampusId] = useState<string>("");
   const [exportingType, setExportingType] = useState<"csv" | "pdf" | null>(
     null
   );
+
+  // 0. Fetch campuses for SUPER_ADMIN campus switcher
+  const { data: campuses = [] } = useQuery({
+    queryKey: ["campuses"],
+    queryFn: () => apiRequest<Campus[]>("/api/campuses"),
+    enabled: isAuthenticated && isSuperAdmin,
+  });
 
   // 1. Fetch all cycles for the cycle selector dropdown
   const { data: cycles = [], isLoading: cyclesLoading } = useQuery({
@@ -49,10 +60,17 @@ export default function DashboardPage() {
     error: summaryErrorObj,
     refetch: refetchSummary,
   } = useQuery({
-    queryKey: ["dashboard-summary", selectedCycleId || "default"],
+    queryKey: [
+      "dashboard-summary",
+      selectedCycleId || "default",
+      selectedCampusId || "all",
+    ],
     queryFn: () =>
       apiRequest<DashboardSummary>("/api/dashboard/summary", {
-        params: selectedCycleId ? { cycleId: selectedCycleId } : undefined,
+        params: {
+          cycleId: selectedCycleId || undefined,
+          campusId: isSuperAdmin && selectedCampusId ? selectedCampusId : undefined,
+        },
       }),
     enabled: isAuthenticated,
   });
@@ -61,11 +79,16 @@ export default function DashboardPage() {
 
   // 3. Fetch observations for the Priority Observations & Overdue CAP Queue
   const { data: observationsResp, isLoading: observationsLoading } = useQuery({
-    queryKey: ["dashboard-observations", activeCycleId],
+    queryKey: [
+      "dashboard-observations",
+      activeCycleId,
+      selectedCampusId || "all",
+    ],
     queryFn: () =>
       apiRequest<PaginatedObservationsResponse>("/api/observations", {
         params: {
           cycleId: activeCycleId,
+          campusId: isSuperAdmin && selectedCampusId ? selectedCampusId : undefined,
           limit: 50,
           page: 1,
         },
@@ -75,7 +98,9 @@ export default function DashboardPage() {
 
   const canExportReports = useMemo(
     () =>
-      user?.role === UserRole.QA_ADMIN || user?.role === UserRole.AUDITOR,
+      user?.role === UserRole.SUPER_ADMIN ||
+      user?.role === UserRole.CAMPUS_ADMIN ||
+      user?.role === UserRole.AUDITOR,
     [user?.role]
   );
 
@@ -138,8 +163,32 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          {/* Right Controls: Cycle Selector + Export Actions */}
+          {/* Right Controls: Campus Switcher (SUPER_ADMIN) + Cycle Selector + Export Actions */}
           <div className="flex flex-wrap items-center gap-2.5">
+            {isSuperAdmin && (
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="campus-selector"
+                  className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[#4F5B6B]"
+                >
+                  Campus
+                </label>
+                <select
+                  id="campus-selector"
+                  value={selectedCampusId}
+                  onChange={(e) => setSelectedCampusId(e.target.value)}
+                  className="min-w-[180px] rounded border border-[#CFC6B4] bg-[#EFEAE0] px-3 py-1.5 text-[12.5px] font-medium text-[#182230] transition-colors focus:border-[#0D213D] focus:outline-none"
+                >
+                  <option value="">All Campuses ({campuses.length})</option>
+                  {campuses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      [{c.code}] {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="flex items-center gap-2">
               <label
                 htmlFor="cycle-selector"
@@ -227,6 +276,89 @@ export default function DashboardPage() {
 
         {/* Top Hero: 7-Stage Interactive Audit Pipeline Flowchart */}
         <PipelineFlowchart summary={summary} isLoading={summaryLoading} />
+
+        {/* Campus Compliance Rollup Strip (SUPER_ADMIN · All Campuses View) */}
+        {isSuperAdmin &&
+          !selectedCampusId &&
+          (summary?.campusComparison?.length ?? 0) > 0 && (
+            <section className="rounded-md border border-[#CFC6B4] bg-[#F4F0E6]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CFC6B4] bg-[#E2DACB]/55 px-5 py-2.5">
+                <div className="flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-[#0D213D]" />
+                  <h2 className="font-serif text-[16px] font-semibold text-[#182230]">
+                    Multi-Campus Compliance Rollup
+                  </h2>
+                </div>
+                <span className="font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                  Click any campus to drill down
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                {summary?.campusComparison.map((campus) => (
+                  <button
+                    key={campus.campusId}
+                    type="button"
+                    onClick={() => setSelectedCampusId(campus.campusId)}
+                    className="group flex flex-col justify-between rounded border border-[#CFC6B4] bg-[#EFEAE0]/70 p-3.5 text-left transition-colors hover:border-[#0D213D] hover:bg-[#EFE5C8]/45 cursor-pointer"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#F4F0E6]">
+                          {campus.campusCode}
+                        </span>
+                        {campus.overdueCaps > 0 ? (
+                          <OverdueBadge className="py-0 text-[9.5px]" />
+                        ) : (
+                          <span className="font-mono text-[10px] text-[#4F5B6B]">
+                            {campus.city}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2 truncate text-[13px] font-semibold text-[#182230] group-hover:text-[#0D213D]">
+                        {campus.campusName}
+                      </div>
+                    </div>
+
+                    <div className="mt-3">
+                      <div className="flex items-baseline justify-between">
+                        <span
+                          className={cn(
+                            "font-mono text-[18px] font-semibold tabular-nums",
+                            campus.compliancePercent >= 80
+                              ? "text-[#284436]"
+                              : campus.compliancePercent >= 65
+                              ? "text-[#0D213D]"
+                              : "text-[#9A5B13]"
+                          )}
+                        >
+                          {formatPercent(campus.compliancePercent)}
+                        </span>
+                        <span className="font-mono text-[10.5px] text-[#4F5B6B] tabular-nums">
+                          {campus.departmentCount} depts · {campus.openObservations} open
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-[#E2DACB]">
+                        <div
+                          style={{
+                            width: `${Math.max(0, Math.min(100, campus.compliancePercent))}%`,
+                          }}
+                          className={cn(
+                            "h-full",
+                            campus.compliancePercent >= 80
+                              ? "bg-[#3E6250]"
+                              : campus.compliancePercent >= 65
+                              ? "bg-[#0D213D]"
+                              : "bg-[#9A5B13]"
+                          )}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
         {/* Asymmetric 2-Column Body (66% Left / 34% Right) */}
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(330px,1fr)]">

@@ -185,7 +185,12 @@ export function PriorityObservationsCard({
                         obs.isOverdue && "border-l-[3px] border-l-[#A63232]"
                       )}
                     >
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {obs.department.campus?.code && (
+                          <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#F4F0E6]">
+                            {obs.department.campus.code}
+                          </span>
+                        )}
                         <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0D213D]">
                           {obs.department.code}
                         </span>
@@ -193,6 +198,13 @@ export function PriorityObservationsCard({
                           {obs.criterion.code}
                         </span>
                       </div>
+                      {obs.program && (
+                        <div className="mt-1">
+                          <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#284436]">
+                            {obs.program.code}
+                          </span>
+                        </div>
+                      )}
                     </td>
 
                     <td className="px-4 py-3 align-top">

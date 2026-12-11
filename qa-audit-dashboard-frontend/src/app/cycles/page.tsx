@@ -44,7 +44,8 @@ const NEXT_STATUS_MAP: Record<
 export default function CyclesPage() {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
-  const isAdmin = user?.role === UserRole.QA_ADMIN;
+  const isAdmin =
+    user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.CAMPUS_ADMIN;
 
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"criteria" | "assignments">(
@@ -411,9 +412,14 @@ export default function CyclesPage() {
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
-                        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.05em] text-[#4F5B6B]">
-                          {cycle.academicTerm}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.05em] text-[#4F5B6B]">
+                            {cycle.academicTerm}
+                          </span>
+                          <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[#0D213D]">
+                            {cycle.campus?.code ?? "ALL CAMPUSES"}
+                          </span>
+                        </div>
                         <CycleStatusBadge status={cycle.status} />
                       </div>
                       <h2 className="mt-1.5 font-serif text-[17px] font-semibold leading-snug text-[#182230]">

@@ -48,31 +48,31 @@ const LIFECYCLE_STEPS = [
 
 const DEMO_ACCOUNTS = [
   {
-    role: "QA Director",
-    code: "QA_ADMIN",
-    scope: "E-8 Campus · Full Access",
-    email: "admin@bu-qa.edu.pk",
+    role: "Rector / Director QA",
+    code: "SUPER_ADMIN",
+    scope: "All 14 Campuses · Head Office",
+    email: "rector@bu-qa.edu.pk",
     badgeClass: "bg-[#0D213D] text-[#F4F0E6] border-[#163156]",
   },
   {
-    role: "Lead Auditor",
+    role: "E-8 Campus Admin",
+    code: "CAMPUS_ADMIN",
+    scope: "Manages E-8 Depts, Degrees & Staff",
+    email: "admin.isbe8@bu-qa.edu.pk",
+    badgeClass: "bg-[#163156] text-[#EFE5C8] border-[#B8860B]/50",
+  },
+  {
+    role: "Internal Auditor",
     code: "AUDITOR",
-    scope: "Assigned Depts · CS & SE",
+    scope: "Rates Criteria & Verifies CAPs",
     email: "auditor@bu-qa.edu.pk",
     badgeClass: "bg-[#EFE5C8] text-[#7A5907] border-[#B8860B]/40",
   },
   {
-    role: "CS Focal Person",
+    role: "CS Dept. Focal",
     code: "DEPT_FOCAL",
-    scope: "Computer Science · CS",
+    scope: "Uploads Evidence & CAPs (ISB-E8)",
     email: "focal.cs@bu-qa.edu.pk",
-    badgeClass: "bg-[#DCE8E0] text-[#284436] border-[#3E6250]/35",
-  },
-  {
-    role: "SE Focal Person",
-    code: "DEPT_FOCAL",
-    scope: "Software Engineering · SE",
-    email: "focal.se@bu-qa.edu.pk",
     badgeClass: "bg-[#DCE8E0] text-[#284436] border-[#3E6250]/35",
   },
 ];

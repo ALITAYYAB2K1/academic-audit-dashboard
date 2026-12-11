@@ -4,7 +4,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ArrowLeft, Shield } from "lucide-react";
+import { AlertCircle, ArrowLeft, GraduationCap, Shield } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { apiRequest } from "@/lib/api";
 import { formatPercent, getRoleLabel } from "@/lib/utils";
@@ -42,7 +42,9 @@ function DepartmentAuditChecklistContent() {
 
   // Fetch accessible departments for Department Switcher (Admin / Auditor)
   const canSwitchDepartments =
-    user?.role === UserRole.QA_ADMIN || user?.role === UserRole.AUDITOR;
+    user?.role === UserRole.SUPER_ADMIN ||
+    user?.role === UserRole.CAMPUS_ADMIN ||
+    user?.role === UserRole.AUDITOR;
 
   const { data: cycleSummary } = useQuery({
     queryKey: ["dashboard-summary", cycleId],
@@ -89,6 +91,11 @@ function DepartmentAuditChecklistContent() {
               All Scoped Departments
             </Link>
             <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+              {checklist?.department.campus && (
+                <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-2 py-0.5 font-mono text-[11px] font-medium text-[#F4F0E6]">
+                  {checklist.department.campus.code}
+                </span>
+              )}
               {checklist && (
                 <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-2 py-0.5 font-mono text-[12px] font-semibold text-[#0D213D]">
                   {checklist.department.code}
@@ -101,6 +108,28 @@ function DepartmentAuditChecklistContent() {
                 <CycleStatusBadge status={checklist.cycle.status} />
               )}
             </div>
+            {checklist && checklist.department.programs.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-medium uppercase tracking-[0.05em] text-[#4F5B6B]">
+                  <GraduationCap className="h-3.5 w-3.5 text-[#0D213D]" />
+                  Programs:
+                </span>
+                {checklist.department.programs.map((prog) => (
+                  <span
+                    key={prog.id}
+                    title={prog.name}
+                    className="inline-flex items-center gap-1 rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#284436]"
+                  >
+                    {prog.code}
+                    {prog.accreditationBody && (
+                      <span className="text-[9.5px] font-normal text-[#3E6250]">
+                        · {prog.accreditationBody}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-[#4F5B6B]">
               <span>
                 {checklist
@@ -290,6 +319,7 @@ function DepartmentAuditChecklistContent() {
                     departmentId={departmentId}
                     cycleStatus={checklist.cycle.status}
                     criterion={criterion}
+                    programs={checklist.department.programs}
                     userRole={user?.role ?? UserRole.DEPT_FOCAL_PERSON}
                     userDepartmentId={user?.departmentId ?? null}
                   />

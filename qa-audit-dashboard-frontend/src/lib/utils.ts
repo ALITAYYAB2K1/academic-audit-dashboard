@@ -35,10 +35,12 @@ export function formatPercent(value: number | null | undefined): string {
 
 export function getRoleLabel(role: string): string {
   switch (role) {
-    case "QA_ADMIN":
-      return "QA Director";
+    case "SUPER_ADMIN":
+      return "Rector / Super Admin";
+    case "CAMPUS_ADMIN":
+      return "Campus QA Admin";
     case "AUDITOR":
-      return "Lead Auditor";
+      return "Internal Auditor";
     case "DEPT_FOCAL_PERSON":
       return "Dept. Focal Person";
     default:

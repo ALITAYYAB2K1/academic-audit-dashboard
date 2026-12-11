@@ -196,9 +196,19 @@ function ObservationDetailContent() {
               <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0D213D]">
                 {obs.criterion.code}
               </span>
+              {obs.department.campus?.code && (
+                <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-2 py-0.5 font-mono text-[11px] font-medium text-[#F4F0E6]">
+                  {obs.department.campus.code}
+                </span>
+              )}
               <span className="rounded border border-[#CFC6B4] bg-[#F4F0E6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#182230]">
                 {obs.department.code} · {obs.department.name}
               </span>
+              {obs.program && (
+                <span className="rounded border border-[#3E6250]/35 bg-[#DCE8E0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#284436]">
+                  {obs.program.code} · {obs.program.name}
+                </span>
+              )}
             </div>
           </div>
         ) : (
@@ -579,10 +589,24 @@ function ObservationDetailContent() {
                         {obs.cycle?.academicTerm ?? "—"}
                       </dd>
                     </div>
+                    {obs.department.campus && (
+                      <div className="flex items-center justify-between gap-2 py-2.5">
+                        <dt className="text-[#4F5B6B]">Campus</dt>
+                        <dd className="font-mono font-semibold text-[#0D213D]">
+                          {obs.department.campus.code}
+                        </dd>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2 py-2.5">
                       <dt className="text-[#4F5B6B]">Department</dt>
                       <dd className="font-mono font-semibold text-[#0D213D]">
                         {obs.department.code}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 py-2.5">
+                      <dt className="text-[#4F5B6B]">Degree Program</dt>
+                      <dd className="font-mono text-[11.5px] font-semibold text-[#284436]">
+                        {obs.program ? obs.program.code : "Department-Wide"}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2.5">

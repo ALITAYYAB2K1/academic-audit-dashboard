@@ -125,7 +125,12 @@ export function DepartmentBenchmarkCard({
               >
                 {/* Department Info */}
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {dept.campusCode && (
+                      <span className="rounded border border-[#0D213D]/25 bg-[#0D213D] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#F4F0E6]">
+                        {dept.campusCode}
+                      </span>
+                    )}
                     <span className="rounded border border-[#CFC6B4] bg-[#E2DACB] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0D213D]">
                       {dept.departmentCode}
                     </span>
