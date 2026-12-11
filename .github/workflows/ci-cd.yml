@@ -1,0 +1,221 @@
+name: CI/CD — Security, Tests & Production Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. SECURITY GATE: Secret Leak Scan + Dependency Audit + Container/FS Scan
+  # ---------------------------------------------------------------------------
+  security-audit:
+    name: Security Scans (Gitleaks, npm audit, Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Secret scanning (Gitleaks)
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy filesystem & Dockerfile vulnerability scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Backend dependency audit (high/critical)
+        working-directory: qa-audit-dashboard-backend
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Frontend dependency audit (high/critical)
+        working-directory: qa-audit-dashboard-frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  # ---------------------------------------------------------------------------
+  # 2. BACKEND CI: Prisma, Lint, Build, Jest Unit Tests & Supertest E2E/RBAC
+  # ---------------------------------------------------------------------------
+  backend-ci:
+    name: Backend CI (NestJS 12 + PostgreSQL 17)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: audit_ci
+          POSTGRES_PASSWORD: audit_ci_password
+          POSTGRES_DB: academic_audit_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://audit_ci:audit_ci_password@localhost:5432/academic_audit_ci?schema=public
+      JWT_SECRET: ci-only-64-char-random-secret-key-for-automated-testing-1234567890
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-key-for-automated-testing-0987654321abcd
+      FILE_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      METRICS_TOKEN: ci-metrics-token
+      FRONTEND_URL: http://localhost:3000
+      UPLOAD_DIR: ./uploads-ci
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: qa-audit-dashboard-backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: qa-audit-dashboard-backend
+        run: npm ci
+
+      - name: Generate Prisma Client & apply migrations
+        working-directory: qa-audit-dashboard-backend
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma db seed
+
+      - name: Lint backend
+        working-directory: qa-audit-dashboard-backend
+        run: npm run lint
+
+      - name: Build backend
+        working-directory: qa-audit-dashboard-backend
+        run: npm run build
+
+      - name: Run unit tests
+        working-directory: qa-audit-dashboard-backend
+        run: npm test
+
+      - name: Run E2E & security/RBAC integration tests
+        working-directory: qa-audit-dashboard-backend
+        run: npm run test:e2e
+
+  # ---------------------------------------------------------------------------
+  # 3. FRONTEND CI: Lint, Typecheck & Production Build (Next.js 16)
+  # ---------------------------------------------------------------------------
+  frontend-ci:
+    name: Frontend CI (Next.js 16)
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: https://audit-api.alitayyab.xyz
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: qa-audit-dashboard-frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: qa-audit-dashboard-frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: qa-audit-dashboard-frontend
+        run: npm run lint
+
+      - name: Build frontend
+        working-directory: qa-audit-dashboard-frontend
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # 4. DEPLOY BACKEND TO AWS EC2 (Main Branch Only, After All Gates Pass)
+  # ---------------------------------------------------------------------------
+  deploy-backend-ec2:
+    name: Deploy Backend → AWS EC2
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [security-audit, backend-ci, frontend-ci]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Pull, rebuild containers & verify /health on EC2
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_PORT || 22 }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.EC2_APP_DIR }}"
+            git fetch origin main
+            git checkout main
+            git reset --hard origin/main
+
+            cd qa-audit-dashboard-backend
+            docker compose -f docker-compose.prod.yml build api
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+            echo "Waiting for API health check..."
+            for i in $(seq 1 20); do
+              if curl -fsS "https://${{ secrets.API_DOMAIN }}/health" > /dev/null; then
+                echo "Production API is healthy!"
+                docker image prune -f
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "Health check failed — printing recent API logs:"
+            docker compose -f docker-compose.prod.yml logs --tail=60 api
+            exit 1
+
+  # ---------------------------------------------------------------------------
+  # 5. DEPLOY FRONTEND TO VERCEL (Main Branch Only, After Backend Is Live)
+  # ---------------------------------------------------------------------------
+  deploy-frontend-vercel:
+    name: Deploy Frontend → Vercel Production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [deploy-backend-ec2]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel environment, build & deploy prebuilt production bundle
+        working-directory: qa-audit-dashboard-frontend
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+          vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+          vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
