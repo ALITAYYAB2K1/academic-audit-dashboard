@@ -32,6 +32,7 @@ describe('Full 7-Stage Audit Lifecycle (e2e)', () => {
   let criterion2Id: string;
   let uploadedEvidenceId: string;
   let uploadedStoredName: string | undefined;
+  let uploadedCapProofStoredName: string | undefined;
   let observationId: string;
 
   beforeAll(async () => {
@@ -59,6 +60,17 @@ describe('Full 7-Stage Audit Lifecycle (e2e)', () => {
     if (uploadedStoredName) {
       const uploadDir = path.resolve(process.env.UPLOAD_DIR ?? './uploads');
       const filePath = path.join(uploadDir, path.basename(uploadedStoredName));
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    }
+
+    if (uploadedCapProofStoredName) {
+      const uploadDir = path.resolve(process.env.UPLOAD_DIR ?? './uploads');
+      const filePath = path.join(
+        uploadDir,
+        path.basename(uploadedCapProofStoredName),
+      );
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
       }
@@ -280,7 +292,33 @@ describe('Full 7-Stage Audit Lifecycle (e2e)', () => {
     expect(cap2Res.body.status).toBe(ObservationStatus.CAP_SUBMITTED);
     expect(cap2Res.body.cap.revisionCount).toBe(2);
 
-    // 9. Auditor closes observation
+    // 9a. Closing MAJOR_NC without remediation proof is blocked with 400
+    await request(app.getHttpServer())
+      .patch(`/api/observations/${observationId}/verify`)
+      .set('Authorization', `Bearer ${auditorToken}`)
+      .send({
+        decision: 'CLOSE',
+        remarks: 'Attempt close without proof',
+      })
+      .expect(400);
+
+    // 9b. Focal person uploads CAP remediation proof PDF
+    const capProofBuffer = Buffer.from(
+      '%PDF-1.4\n%Signed Moderation Proof\n%%EOF',
+      'utf-8',
+    );
+    const capEvRes = await request(app.getHttpServer())
+      .post(`/api/observations/${observationId}/cap/evidence`)
+      .set('Authorization', `Bearer ${focalCsToken}`)
+      .field('notes', 'Signed moderation proof attached')
+      .attach('file', capProofBuffer, {
+        filename: 'signed-moderation-proof.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(201);
+    uploadedCapProofStoredName = capEvRes.body.storedName;
+
+    // 9c. Auditor closes observation now that proof is attached
     const closeRes = await request(app.getHttpServer())
       .patch(`/api/observations/${observationId}/verify`)
       .set('Authorization', `Bearer ${auditorToken}`)
@@ -306,6 +344,7 @@ describe('Full 7-Stage Audit Lifecycle (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     expect(pdfRes.headers['content-type']).toContain('application/pdf');
+    expect(pdfRes.headers['x-report-sha256']).toMatch(/^[a-f0-9]{64}$/);
 
     const csvRes = await request(app.getHttpServer())
       .get(`/api/reports/cycle/${testCycleId}/csv`)

@@ -3,12 +3,23 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
+  StreamableFile,
 } from '@nestjs/common';
-import { RequestUser } from '../common/interfaces/request-user.interface';
+import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
+import {
+  ALLOWED_EVIDENCE_MIME_TYPES,
+  MAX_EVIDENCE_SIZE_BYTES,
+} from '../evidence/evidence.service';
 import {
   CapStatus,
   CycleStatus,
+  ObservationSeverity,
   ObservationStatus,
   Prisma,
   UserRole,
@@ -17,6 +28,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateObservationDto } from './dto/create-observation.dto';
 import { ListObservationsQueryDto } from './dto/list-observations-query.dto';
 import { SubmitCapDto } from './dto/submit-cap.dto';
+import { UploadCapEvidenceDto } from './dto/upload-cap-evidence.dto';
 import { VerifyCapDto } from './dto/verify-cap.dto';
 import {
   canSubmitCap,
@@ -26,10 +38,35 @@ import {
 
 @Injectable()
 export class ObservationsService {
+  private readonly uploadDir: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
-  ) {}
+    @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {
+    this.uploadDir = path.resolve(
+      this.configService?.get<string>('UPLOAD_DIR') ??
+        process.env.UPLOAD_DIR ??
+        './uploads',
+    );
+  }
+
+  private safeUnlink(filePath: string | undefined): void {
+    if (!filePath) return;
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+
+  private resolveSafeFilePath(storedName: string): string {
+    return path.join(this.uploadDir, path.basename(storedName));
+  }
 
   async create(dto: CreateObservationDto, user: RequestUser) {
     const [cycle, criterion, assignment] = await Promise.all([
@@ -141,6 +178,17 @@ export class ObservationsService {
         ...observation,
         isOverdue: false,
       };
+    }).then((created) => {
+      this.eventEmitter?.emit('observation.logged', {
+        observationId: created.id,
+        cycleId: dto.cycleId,
+        departmentId: dto.departmentId,
+        criterionCode: criterion.code,
+        severity: dto.severity,
+        title: created.title,
+        auditorName: user.fullName,
+      });
+      return created;
     });
   }
 
@@ -356,6 +404,14 @@ export class ObservationsService {
             verifiedBy: {
               select: { id: true, fullName: true, email: true },
             },
+            evidences: {
+              orderBy: { uploadedAt: 'desc' },
+              include: {
+                uploadedBy: {
+                  select: { id: true, fullName: true, email: true },
+                },
+              },
+            },
           },
         },
       },
@@ -512,13 +568,187 @@ export class ObservationsService {
           updatedObservation.status,
         ),
       };
+    }).then((result) => {
+      this.eventEmitter?.emit('cap.submitted', {
+        observationId: observation.id,
+        cycleId: observation.cycleId,
+        departmentId: observation.departmentId,
+        title: observation.title,
+        submittedByName: user.fullName,
+      });
+      return result;
+    });
+  }
+
+  async uploadCapEvidence(
+    observationId: string,
+    file: Express.Multer.File | undefined,
+    dto: UploadCapEvidenceDto,
+    user: RequestUser,
+  ) {
+    if (!file) {
+      throw new BadRequestException('CAP remediation proof file is required');
+    }
+
+    try {
+      if (file.size > MAX_EVIDENCE_SIZE_BYTES) {
+        throw new BadRequestException(
+          `File size exceeds maximum limit of ${MAX_EVIDENCE_SIZE_BYTES / (1024 * 1024)} MB`,
+        );
+      }
+
+      if (!ALLOWED_EVIDENCE_MIME_TYPES.has(file.mimetype)) {
+        throw new BadRequestException(
+          'Unsupported file type. Allowed types: PDF, PNG, JPEG, DOCX',
+        );
+      }
+
+      const observation = await this.prisma.observation.findUnique({
+        where: { id: observationId },
+        include: { cap: true },
+      });
+
+      if (!observation) {
+        throw new NotFoundException(
+          `Observation with ID "${observationId}" not found`,
+        );
+      }
+
+      if (!user.departmentId || observation.departmentId !== user.departmentId) {
+        throw new ForbiddenException(
+          'You can only upload CAP proof for observations belonging to your own department',
+        );
+      }
+
+      if (
+        !observation.cap ||
+        (observation.status !== ObservationStatus.CAP_SUBMITTED &&
+          observation.status !== ObservationStatus.REOPENED)
+      ) {
+        throw new BadRequestException(
+          'CAP remediation proof can only be uploaded when a CAP exists and status is CAP_SUBMITTED or REOPENED',
+        );
+      }
+
+      const capId = observation.cap.id;
+      return await this.prisma.$transaction(async (tx) => {
+        const capEv = await tx.capEvidence.create({
+          data: {
+            capId,
+            uploadedById: user.userId,
+            fileName: path.basename(file.originalname),
+            storedName: file.filename,
+            mimeType: file.mimetype,
+            sizeBytes: file.size,
+            notes: dto.notes?.trim() || null,
+          },
+          include: {
+            uploadedBy: { select: { id: true, fullName: true, email: true } },
+          },
+        });
+
+        await this.auditLogService.log(
+          {
+            actorId: user.userId,
+            action: 'CAP_EVIDENCE_UPLOADED',
+            entityType: 'Observation',
+            entityId: observationId,
+            metadata: {
+              capId,
+              capEvidenceId: capEv.id,
+              fileName: capEv.fileName,
+              sizeBytes: capEv.sizeBytes,
+            },
+          },
+          tx,
+        );
+
+        return capEv;
+      });
+    } catch (error) {
+      this.safeUnlink(file.path);
+      throw error;
+    }
+  }
+
+  async downloadCapEvidence(evidenceId: string, user: RequestUser) {
+    const capEv = await this.prisma.capEvidence.findUnique({
+      where: { id: evidenceId },
+      include: {
+        cap: {
+          include: {
+            observation: {
+              include: {
+                department: { select: { id: true, campusId: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!capEv) {
+      throw new NotFoundException(
+        `CAP evidence with ID "${evidenceId}" not found`,
+      );
+    }
+
+    const obs = capEv.cap.observation;
+
+    if (user.role === UserRole.DEPT_FOCAL_PERSON) {
+      if (!user.departmentId || obs.departmentId !== user.departmentId) {
+        throw new ForbiddenException(
+          'You can only download CAP evidence belonging to your own department',
+        );
+      }
+    } else if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId || obs.department.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin can only download CAP evidence belonging to their own campus',
+        );
+      }
+    } else if (user.role === UserRole.AUDITOR) {
+      const assignment = await this.prisma.auditAssignment.findUnique({
+        where: {
+          cycleId_departmentId_auditorId: {
+            cycleId: obs.cycleId,
+            departmentId: obs.departmentId,
+            auditorId: user.userId,
+          },
+        },
+        select: { id: true },
+      });
+      if (!assignment) {
+        throw new ForbiddenException(
+          'You are not assigned to this department in this audit cycle',
+        );
+      }
+    }
+
+    const filePath = this.resolveSafeFilePath(capEv.storedName);
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('CAP evidence file not found on storage');
+    }
+
+    const sanitizedName = capEv.fileName.replace(/["\r\n]/g, '_');
+    const stream = fs.createReadStream(filePath);
+
+    return new StreamableFile(stream, {
+      type: capEv.mimeType,
+      disposition: `attachment; filename="${sanitizedName}"`,
     });
   }
 
   async verifyCap(id: string, dto: VerifyCapDto, user: RequestUser) {
     const observation = await this.prisma.observation.findUnique({
       where: { id },
-      include: { cap: true },
+      include: {
+        cap: {
+          include: {
+            _count: { select: { evidences: true } },
+          },
+        },
+      },
     });
 
     if (!observation) {
@@ -554,6 +784,17 @@ export class ObservationsService {
       );
     }
 
+    // Hard QEC Rule: MAJOR_NC cannot be closed without at least 1 remediation proof file
+    if (
+      dto.decision === 'CLOSE' &&
+      observation.severity === ObservationSeverity.MAJOR_NC &&
+      (observation.cap._count?.evidences ?? 0) === 0
+    ) {
+      throw new BadRequestException(
+        'Cannot close a Major Non-Conformity without at least one remediation proof file attached to the CAP',
+      );
+    }
+
     const now = new Date();
     const trimmedRemarks = dto.remarks?.trim() || null;
     const capId = observation.cap.id;
@@ -567,6 +808,7 @@ export class ObservationsService {
             verificationRemarks: trimmedRemarks,
             verifiedById: user.userId,
             verifiedAt: now,
+            escalatedAt: null,
           },
         });
 
@@ -651,6 +893,19 @@ export class ObservationsService {
           now,
         ),
       };
+    }).then((result) => {
+      this.eventEmitter?.emit(
+        dto.decision === 'CLOSE' ? 'cap.closed' : 'cap.reopened',
+        {
+          observationId: observation.id,
+          cycleId: observation.cycleId,
+          departmentId: observation.departmentId,
+          title: observation.title,
+          remarks: trimmedRemarks,
+          auditorName: user.fullName,
+        },
+      );
+      return result;
     });
   }
 }

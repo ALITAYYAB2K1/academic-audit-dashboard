@@ -7,13 +7,20 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { RequestUser } from '../common/interfaces/request-user.interface';
+import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
-import { CycleStatus, Prisma, UserRole } from '../generated/prisma/client';
+import {
+  CycleStatus,
+  EvidenceReviewStatus,
+  Prisma,
+  UserRole,
+} from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ListEvidenceQueryDto } from './dto/list-evidence-query.dto';
+import { ReviewEvidenceDto } from './dto/review-evidence.dto';
 import { UploadEvidenceDto } from './dto/upload-evidence.dto';
 
 export const MAX_EVIDENCE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -33,6 +40,7 @@ export class EvidenceService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly auditLogService: AuditLogService,
+    private readonly eventEmitter: EventEmitter2,
   ) {
     this.uploadDir = path.resolve(
       this.configService.get<string>('UPLOAD_DIR') ?? './uploads',
@@ -131,6 +139,17 @@ export class EvidenceService implements OnModuleInit {
       }
 
       return await this.prisma.$transaction(async (tx) => {
+        const versionAgg = await tx.evidence.aggregate({
+          where: {
+            cycleId: dto.cycleId,
+            departmentId,
+            criterionId: dto.criterionId,
+            programId: dto.programId ?? null,
+          },
+          _max: { version: true },
+        });
+        const nextVersion = (versionAgg._max.version ?? 0) + 1;
+
         const evidence = await tx.evidence.create({
           data: {
             cycleId: dto.cycleId,
@@ -142,6 +161,7 @@ export class EvidenceService implements OnModuleInit {
             storedName: file.filename,
             mimeType: file.mimetype,
             sizeBytes: file.size,
+            version: nextVersion,
             notes: dto.notes?.trim() || null,
           },
           include: {
@@ -164,6 +184,7 @@ export class EvidenceService implements OnModuleInit {
               criterionId: dto.criterionId,
               criterionCode: criterion.code,
               fileName: evidence.fileName,
+              version: nextVersion,
               sizeBytes: evidence.sizeBytes,
             },
           },
@@ -363,5 +384,107 @@ export class EvidenceService implements OnModuleInit {
     this.safeUnlink(filePath);
 
     return { deleted: true, id };
+  }
+
+  async review(id: string, dto: ReviewEvidenceDto, user: RequestUser) {
+    const trimmedRemarks = dto.reviewRemarks?.trim() ?? '';
+    if (dto.reviewStatus === 'NEEDS_REVISION' && !trimmedRemarks) {
+      throw new BadRequestException(
+        'reviewRemarks is required when marking evidence as NEEDS_REVISION',
+      );
+    }
+
+    const evidence = await this.prisma.evidence.findUnique({
+      where: { id },
+      include: {
+        department: { select: { id: true, code: true, campusId: true } },
+        criterion: { select: { id: true, code: true } },
+      },
+    });
+
+    if (!evidence) {
+      throw new NotFoundException(`Evidence with ID "${id}" not found`);
+    }
+
+    if (user.role === UserRole.CAMPUS_ADMIN) {
+      if (!user.campusId || evidence.department.campusId !== user.campusId) {
+        throw new ForbiddenException(
+          'Campus Admin can only review evidence belonging to their own campus',
+        );
+      }
+    } else if (user.role === UserRole.AUDITOR) {
+      const assignment = await this.prisma.auditAssignment.findUnique({
+        where: {
+          cycleId_departmentId_auditorId: {
+            cycleId: evidence.cycleId,
+            departmentId: evidence.departmentId,
+            auditorId: user.userId,
+          },
+        },
+        select: { id: true },
+      });
+      if (!assignment) {
+        throw new ForbiddenException(
+          'You are not assigned as an auditor for this department in this cycle',
+        );
+      }
+    }
+
+    const reviewEnum =
+      dto.reviewStatus === 'ACCEPTED'
+        ? EvidenceReviewStatus.ACCEPTED
+        : EvidenceReviewStatus.NEEDS_REVISION;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const rec = await tx.evidence.update({
+        where: { id },
+        data: {
+          reviewStatus: reviewEnum,
+          reviewRemarks: trimmedRemarks || null,
+          reviewedById: user.userId,
+          reviewedAt: new Date(),
+        },
+        include: {
+          department: { select: { id: true, code: true, name: true } },
+          program: { select: { id: true, code: true, name: true, level: true } },
+          criterion: { select: { id: true, code: true, title: true } },
+          uploadedBy: { select: { id: true, fullName: true, email: true } },
+          reviewedBy: { select: { id: true, fullName: true, email: true } },
+        },
+      });
+
+      await this.auditLogService.log(
+        {
+          actorId: user.userId,
+          action: 'EVIDENCE_REVIEWED',
+          entityType: 'Evidence',
+          entityId: id,
+          metadata: {
+            cycleId: evidence.cycleId,
+            departmentId: evidence.departmentId,
+            criterionCode: evidence.criterion.code,
+            fileName: evidence.fileName,
+            reviewStatus: reviewEnum,
+            reviewRemarks: trimmedRemarks || null,
+          },
+        },
+        tx,
+      );
+
+      return rec;
+    });
+
+    this.eventEmitter.emit('evidence.reviewed', {
+      evidenceId: updated.id,
+      cycleId: evidence.cycleId,
+      departmentId: evidence.departmentId,
+      criterionCode: evidence.criterion.code,
+      fileName: evidence.fileName,
+      reviewStatus: reviewEnum,
+      reviewRemarks: trimmedRemarks || null,
+      reviewerName: user.fullName,
+    });
+
+    return updated;
   }
 }

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import * as crypto from 'node:crypto';
 import { LoggerModule } from 'nestjs-pino';
@@ -13,6 +15,7 @@ import { CyclesModule } from './cycles/cycles.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DepartmentsModule } from './departments/departments.module';
 import { EvidenceModule } from './evidence/evidence.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { ObservationsModule } from './observations/observations.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -64,6 +67,8 @@ import { TemplatesModule } from './templates/templates.module';
         limit: 120,
       },
     ]),
+    EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
     PrismaModule,
     ObservabilityModule,
     CommonModule,
@@ -75,6 +80,7 @@ import { TemplatesModule } from './templates/templates.module';
     EvidenceModule,
     RatingsModule,
     ObservationsModule,
+    NotificationsModule,
     DashboardModule,
     ReportsModule,
   ],

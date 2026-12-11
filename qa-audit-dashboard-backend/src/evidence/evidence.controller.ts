@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   StreamableFile,
@@ -27,6 +28,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { UserRole } from '../generated/prisma/client';
 import { ListEvidenceQueryDto } from './dto/list-evidence-query.dto';
+import { ReviewEvidenceDto } from './dto/review-evidence.dto';
 import { UploadEvidenceDto } from './dto/upload-evidence.dto';
 import { EvidenceService } from './evidence.service';
 
@@ -86,6 +88,20 @@ export class EvidenceController {
     @CurrentUser() user: RequestUser,
   ): Promise<StreamableFile> {
     return this.evidenceService.download(id, user);
+  }
+
+  @Patch(':id/review')
+  @Roles(UserRole.AUDITOR, UserRole.SUPER_ADMIN, UserRole.CAMPUS_ADMIN)
+  @ApiOperation({
+    summary:
+      'Review uploaded evidence as ACCEPTED or NEEDS_REVISION (AUDITOR assigned to dept, SUPER_ADMIN, or CAMPUS_ADMIN own campus)',
+  })
+  review(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReviewEvidenceDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.evidenceService.review(id, dto, user);
   }
 
   @Delete(':id')

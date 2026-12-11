@@ -80,12 +80,13 @@ describe('Multi-Campus RBAC & Tenant Isolation (e2e)', () => {
       .expect(403);
   });
 
-  it('returns 403 when DEPT_FOCAL_PERSON (CS) attempts to submit a rating', async () => {
+  it('returns 403 when DEPT_FOCAL_PERSON (CS) attempts to submit a self-assessment for another department (BBA)', async () => {
     const cycle = await prisma.auditCycle.findFirstOrThrow({
+      where: { academicTerm: 'Fall-2026' },
       include: { criteria: { take: 1 } },
     });
-    const csDept = await prisma.department.findFirstOrThrow({
-      where: { code: 'CS', campus: { code: 'ISB-E8' } },
+    const bbaDept = await prisma.department.findFirstOrThrow({
+      where: { code: 'BBA', campus: { code: 'ISB-E8' } },
     });
 
     await request(app.getHttpServer())
@@ -93,7 +94,7 @@ describe('Multi-Campus RBAC & Tenant Isolation (e2e)', () => {
       .set('Authorization', `Bearer ${focalCsToken}`)
       .send({
         cycleId: cycle.id,
-        departmentId: csDept.id,
+        departmentId: bbaDept.id,
         criterionId: cycle.criteria[0].id,
         rating: RatingValue.COMPLIANT,
       })

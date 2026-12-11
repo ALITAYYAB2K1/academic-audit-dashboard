@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { RequestUser } from '../common/interfaces/request-user.interface';
 import { AuditLogService } from '../common/services/audit-log.service';
 import {
@@ -40,6 +41,7 @@ export class CyclesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   private assertCanMutateCycle(
@@ -617,6 +619,14 @@ export class CyclesService {
       );
 
       return assignment;
+    }).then((created) => {
+      this.eventEmitter.emit('auditor.assigned', {
+        cycleId,
+        departmentId: dto.departmentId,
+        departmentCode: department.code,
+        auditorId: dto.auditorId,
+      });
+      return created;
     });
   }
 

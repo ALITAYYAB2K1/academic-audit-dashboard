@@ -9,12 +9,14 @@ import {
   ObservationSeverity,
   ObservationStatus,
   RatingSource,
-  RatingValue,
   UserRole,
 } from '../generated/prisma/client';
 import { isCapOverdue } from '../observations/observation-rules.util';
 import { PrismaService } from '../prisma/prisma.service';
-import { calculateCompliance } from '../ratings/compliance.util';
+import {
+  calculateCompliance,
+  WeightedRatingInput,
+} from '../ratings/compliance.util';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -23,7 +25,6 @@ export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getSummary(user: RequestUser, cycleId?: string, campusId?: string) {
-    // Enforce campus scoping on query param
     let effectiveCampusId: string | undefined = campusId;
     if (user.role === UserRole.CAMPUS_ADMIN) {
       if (campusId && campusId !== user.campusId) {
@@ -41,12 +42,27 @@ export class DashboardService {
           ? { OR: [{ campusId: null }, { campusId: user.campusId }] }
           : { campusId: null };
 
-    const activeCyclesCount = await this.prisma.auditCycle.count({
-      where: {
-        status: CycleStatus.ACTIVE,
-        ...cycleVisibilityWhere,
-      },
-    });
+    const [activeCyclesCount, availableCycles] = await Promise.all([
+      this.prisma.auditCycle.count({
+        where: {
+          status: CycleStatus.ACTIVE,
+          ...cycleVisibilityWhere,
+        },
+      }),
+      this.prisma.auditCycle.findMany({
+        where: cycleVisibilityWhere,
+        orderBy: { startDate: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          academicTerm: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          campusId: true,
+        },
+      }),
+    ]);
 
     const cycleSelect = {
       id: true,
@@ -97,8 +113,12 @@ export class DashboardService {
     if (!cycle) {
       return {
         cycle: null,
+        availableCycles,
         kpis: {
           overallCompliancePercent: 0,
+          weightedCompliancePercent: 0,
+          selfAssessedCompliancePercent: 0,
+          readinessGap: 0,
           activeCyclesCount,
           totalObservations: 0,
           openObservations: 0,
@@ -107,9 +127,11 @@ export class DashboardService {
           ofiOpen: 0,
           closedObservations: 0,
           overdueCapsCount: 0,
+          escalatedCapsCount: 0,
         },
         departmentCompliance: [],
         campusComparison: [],
+        cycleTrends: [],
         observationsBySeverity: {
           [ObservationSeverity.MAJOR_NC]: 0,
           [ObservationSeverity.MINOR_NC]: 0,
@@ -122,6 +144,7 @@ export class DashboardService {
           [ObservationStatus.REOPENED]: 0,
         },
         overdueCaps: [],
+        recentLogs: [],
       };
     }
 
@@ -152,61 +175,109 @@ export class DashboardService {
         ? { departmentId: { in: scopedDepartmentIds } }
         : {};
 
-    const [departments, ratings, observations] = await Promise.all([
-      this.prisma.department.findMany({
-        where: deptFilter,
-        orderBy: [{ campus: { code: 'asc' } }, { code: 'asc' }],
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          campusId: true,
-          campus: {
-            select: { id: true, code: true, name: true, city: true },
+    const [departments, allRatings, observations, recentLogsRaw] =
+      await Promise.all([
+        this.prisma.department.findMany({
+          where: deptFilter,
+          orderBy: [{ campus: { code: 'asc' } }, { code: 'asc' }],
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            campusId: true,
+            campus: {
+              select: { id: true, code: true, name: true, city: true },
+            },
+            _count: { select: { programs: true } },
           },
-        },
-      }),
-      this.prisma.criterionRating.findMany({
-        where: {
-          cycleId: cycle.id,
-          source: RatingSource.AUDITOR_RATING,
-          ...deptIdFilter,
-        },
-        select: { departmentId: true, rating: true },
-      }),
-      this.prisma.observation.findMany({
-        where: { cycleId: cycle.id, ...deptIdFilter },
-        include: {
-          department: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              campusId: true,
-              campus: { select: { id: true, code: true, name: true } },
+        }),
+        this.prisma.criterionRating.findMany({
+          where: {
+            cycleId: cycle.id,
+            ...deptIdFilter,
+          },
+          select: {
+            departmentId: true,
+            rating: true,
+            source: true,
+            criterion: { select: { weight: true } },
+          },
+        }),
+        this.prisma.observation.findMany({
+          where: { cycleId: cycle.id, ...deptIdFilter },
+          include: {
+            department: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                campusId: true,
+                campus: { select: { id: true, code: true, name: true } },
+              },
+            },
+            program: { select: { id: true, code: true, name: true } },
+            cap: {
+              select: {
+                responsiblePerson: true,
+                targetDate: true,
+                status: true,
+                escalatedAt: true,
+              },
             },
           },
-          program: { select: { id: true, code: true, name: true } },
-          cap: {
-            select: {
-              responsiblePerson: true,
-              targetDate: true,
-              status: true,
+        }),
+        this.prisma.auditLog.findMany({
+          where:
+            user.role === UserRole.SUPER_ADMIN
+              ? undefined
+              : user.role === UserRole.CAMPUS_ADMIN && user.campusId
+                ? { actor: { campusId: user.campusId } }
+                : { actorId: user.userId },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          include: {
+            actor: {
+              select: { id: true, fullName: true, email: true, role: true },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ]);
 
     const now = new Date();
-    const overallCompliance = calculateCompliance(ratings.map((r) => r.rating));
+    const auditorInputs: WeightedRatingInput[] = [];
+    const selfInputs: WeightedRatingInput[] = [];
 
-    const ratingsByDept = new Map<string, RatingValue[]>();
-    for (const r of ratings) {
-      const arr = ratingsByDept.get(r.departmentId) ?? [];
-      arr.push(r.rating);
-      ratingsByDept.set(r.departmentId, arr);
+    const auditorRatingsByDept = new Map<string, WeightedRatingInput[]>();
+    const selfRatingsByDept = new Map<string, WeightedRatingInput[]>();
+
+    for (const r of allRatings) {
+      const entry: WeightedRatingInput = {
+        rating: r.rating,
+        weight: r.criterion.weight,
+      };
+      if (r.source === RatingSource.AUDITOR_RATING) {
+        auditorInputs.push(entry);
+        const arr = auditorRatingsByDept.get(r.departmentId) ?? [];
+        arr.push(entry);
+        auditorRatingsByDept.set(r.departmentId, arr);
+      } else {
+        selfInputs.push(entry);
+        const arr = selfRatingsByDept.get(r.departmentId) ?? [];
+        arr.push(entry);
+        selfRatingsByDept.set(r.departmentId, arr);
+      }
     }
+
+    const overallAuditor = calculateCompliance(auditorInputs);
+    const overallSelf = calculateCompliance(selfInputs);
+    const overallReadinessGap =
+      selfInputs.length > 0
+        ? Math.round(
+            (overallAuditor.weightedCompliancePercent -
+              overallSelf.weightedCompliancePercent) *
+              100,
+          ) / 100
+        : 0;
 
     const observationsBySeverity: Record<ObservationSeverity, number> = {
       [ObservationSeverity.MAJOR_NC]: 0,
@@ -229,6 +300,7 @@ export class DashboardService {
     let minorNcOpen = 0;
     let ofiOpen = 0;
     let closedObservations = 0;
+    let escalatedCapsCount = 0;
 
     const overdueCaps: {
       observationId: string;
@@ -242,6 +314,7 @@ export class DashboardService {
       targetDate: Date;
       daysOverdue: number;
       status: ObservationStatus;
+      isEscalated: boolean;
     }[] = [];
 
     for (const obs of observations) {
@@ -260,6 +333,10 @@ export class DashboardService {
         if (obs.severity === ObservationSeverity.MAJOR_NC) majorNcOpen++;
         else if (obs.severity === ObservationSeverity.MINOR_NC) minorNcOpen++;
         else if (obs.severity === ObservationSeverity.OFI) ofiOpen++;
+
+        if (obs.cap?.escalatedAt) {
+          escalatedCapsCount++;
+        }
       }
 
       if (obs.cap && isCapOverdue(obs.cap, obs.status, now)) {
@@ -283,6 +360,7 @@ export class DashboardService {
           targetDate: obs.cap.targetDate,
           daysOverdue,
           status: obs.status,
+          isEscalated: Boolean(obs.cap.escalatedAt),
         });
       }
     }
@@ -293,8 +371,19 @@ export class DashboardService {
 
     const totalCriteria = cycle._count.criteria;
     const departmentCompliance = departments.map((dept) => {
-      const deptRatings = ratingsByDept.get(dept.id) ?? [];
-      const stats = calculateCompliance(deptRatings);
+      const deptAud = auditorRatingsByDept.get(dept.id) ?? [];
+      const deptSelf = selfRatingsByDept.get(dept.id) ?? [];
+      const audStats = calculateCompliance(deptAud);
+      const selfStats = calculateCompliance(deptSelf);
+      const gap =
+        deptSelf.length > 0
+          ? Math.round(
+              (audStats.weightedCompliancePercent -
+                selfStats.weightedCompliancePercent) *
+                100,
+            ) / 100
+          : 0;
+
       return {
         departmentId: dept.id,
         departmentCode: dept.code,
@@ -302,15 +391,19 @@ export class DashboardService {
         campusId: dept.campusId,
         campusCode: dept.campus.code,
         campusName: dept.campus.name,
-        compliancePercent: stats.compliancePercent,
-        ratedCriteria: stats.totalRated,
+        programsCount: dept._count.programs,
+        compliancePercent: audStats.compliancePercent,
+        weightedCompliancePercent: audStats.weightedCompliancePercent,
+        selfAssessedPercent: selfStats.weightedCompliancePercent,
+        readinessGap: gap,
+        ratedCriteria: audStats.totalRated,
         totalCriteria,
         openObservations: openObsByDept.get(dept.id) ?? 0,
         overdueCaps: overdueByDept.get(dept.id) ?? 0,
       };
     });
 
-    // Build campusComparison[] when SUPER_ADMIN views all campuses
+    // Multi-campus rollup when SUPER_ADMIN views all campuses
     let campusComparison: {
       campusId: string;
       campusCode: string;
@@ -318,6 +411,7 @@ export class DashboardService {
       city: string;
       departmentCount: number;
       compliancePercent: number;
+      weightedCompliancePercent: number;
       openObservations: number;
       overdueCaps: number;
     }[] = [];
@@ -331,7 +425,7 @@ export class DashboardService {
           campusName: string;
           city: string;
           deptIds: string[];
-          ratings: RatingValue[];
+          ratings: WeightedRatingInput[];
           openObservations: number;
           overdueCaps: number;
         }
@@ -349,25 +443,96 @@ export class DashboardService {
           overdueCaps: 0,
         };
         entry.deptIds.push(dept.id);
-        entry.ratings.push(...(ratingsByDept.get(dept.id) ?? []));
+        entry.ratings.push(...(auditorRatingsByDept.get(dept.id) ?? []));
         entry.openObservations += openObsByDept.get(dept.id) ?? 0;
         entry.overdueCaps += overdueByDept.get(dept.id) ?? 0;
         byCampus.set(dept.campusId, entry);
       }
 
       campusComparison = Array.from(byCampus.values())
-        .map((c) => ({
-          campusId: c.campusId,
-          campusCode: c.campusCode,
-          campusName: c.campusName,
-          city: c.city,
-          departmentCount: c.deptIds.length,
-          compliancePercent: calculateCompliance(c.ratings).compliancePercent,
-          openObservations: c.openObservations,
-          overdueCaps: c.overdueCaps,
-        }))
+        .map((c) => {
+          const stats = calculateCompliance(c.ratings);
+          return {
+            campusId: c.campusId,
+            campusCode: c.campusCode,
+            campusName: c.campusName,
+            city: c.city,
+            departmentCount: c.deptIds.length,
+            compliancePercent: stats.compliancePercent,
+            weightedCompliancePercent: stats.weightedCompliancePercent,
+            openObservations: c.openObservations,
+            overdueCaps: c.overdueCaps,
+          };
+        })
         .sort((a, b) => a.campusCode.localeCompare(b.campusCode));
     }
+
+    // Cycle-over-Cycle Trends (up to 6 chronological cycles)
+    const trendCycles = [...availableCycles]
+      .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+      .slice(-6);
+
+    const trendCycleIds = trendCycles.map((c) => c.id);
+    const trendRatings =
+      trendCycleIds.length > 0
+        ? await this.prisma.criterionRating.findMany({
+            where: {
+              cycleId: { in: trendCycleIds },
+              source: RatingSource.AUDITOR_RATING,
+              ...deptIdFilter,
+            },
+            select: {
+              cycleId: true,
+              departmentId: true,
+              rating: true,
+              criterion: { select: { weight: true } },
+              department: {
+                select: {
+                  code: true,
+                  campus: { select: { code: true } },
+                },
+              },
+            },
+          })
+        : [];
+
+    const cycleTrends = trendCycles.map((tc) => {
+      const cRatings = trendRatings.filter((r) => r.cycleId === tc.id);
+      const overallStats = calculateCompliance(
+        cRatings.map((r) => ({ rating: r.rating, weight: r.criterion.weight })),
+      );
+
+      const perDept = new Map<
+        string,
+        {
+          departmentCode: string;
+          campusCode: string;
+          items: WeightedRatingInput[];
+        }
+      >();
+      for (const r of cRatings) {
+        const key = `${r.department.campus.code}:${r.department.code}`;
+        const bucket = perDept.get(key) ?? {
+          departmentCode: r.department.code,
+          campusCode: r.department.campus.code,
+          items: [],
+        };
+        bucket.items.push({ rating: r.rating, weight: r.criterion.weight });
+        perDept.set(key, bucket);
+      }
+
+      return {
+        cycleId: tc.id,
+        academicTerm: tc.academicTerm,
+        title: tc.title,
+        overallWeightedPercent: overallStats.weightedCompliancePercent,
+        departmentScores: Array.from(perDept.values()).map((d) => ({
+          departmentCode: d.departmentCode,
+          campusCode: d.campusCode,
+          weightedPercent: calculateCompliance(d.items).weightedCompliancePercent,
+        })),
+      };
+    });
 
     return {
       cycle: {
@@ -379,8 +544,12 @@ export class DashboardService {
         status: cycle.status,
         campusId: cycle.campusId,
       },
+      availableCycles,
       kpis: {
-        overallCompliancePercent: overallCompliance.compliancePercent,
+        overallCompliancePercent: overallAuditor.compliancePercent,
+        weightedCompliancePercent: overallAuditor.weightedCompliancePercent,
+        selfAssessedCompliancePercent: overallSelf.weightedCompliancePercent,
+        readinessGap: overallReadinessGap,
         activeCyclesCount,
         totalObservations: observations.length,
         openObservations,
@@ -389,12 +558,23 @@ export class DashboardService {
         ofiOpen,
         closedObservations,
         overdueCapsCount: overdueCaps.length,
+        escalatedCapsCount,
       },
       departmentCompliance,
       campusComparison,
+      cycleTrends,
       observationsBySeverity,
       observationsByStatus,
       overdueCaps,
+      recentLogs: recentLogsRaw.map((log) => ({
+        id: log.id,
+        action: log.action,
+        entityType: log.entityType,
+        entityId: log.entityId,
+        metadata: log.metadata,
+        createdAt: log.createdAt,
+        actor: log.actor,
+      })),
     };
   }
 }

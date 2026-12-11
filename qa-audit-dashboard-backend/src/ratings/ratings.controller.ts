@@ -19,10 +19,10 @@ export class RatingsController {
   constructor(private readonly ratingsService: RatingsService) {}
 
   @Put()
-  @Roles(UserRole.AUDITOR)
+  @Roles(UserRole.AUDITOR, UserRole.DEPT_FOCAL_PERSON)
   @ApiOperation({
     summary:
-      'Create or update a criterion compliance rating for an assigned department (AUDITOR only)',
+      'Create or update a criterion rating (AUDITOR saves AUDITOR_RATING; DEPT_FOCAL_PERSON saves SELF_ASSESSMENT)',
   })
   upsert(@Body() dto: UpsertRatingDto, @CurrentUser() user: RequestUser) {
     return this.ratingsService.upsert(dto, user);

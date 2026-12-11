@@ -7,9 +7,19 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -19,6 +29,7 @@ import { UserRole } from '../generated/prisma/client';
 import { CreateObservationDto } from './dto/create-observation.dto';
 import { ListObservationsQueryDto } from './dto/list-observations-query.dto';
 import { SubmitCapDto } from './dto/submit-cap.dto';
+import { UploadCapEvidenceDto } from './dto/upload-cap-evidence.dto';
 import { VerifyCapDto } from './dto/verify-cap.dto';
 import { ObservationsService } from './observations.service';
 
@@ -54,10 +65,22 @@ export class ObservationsController {
     return this.observationsService.findAll(query, user);
   }
 
+  @Get('cap-evidence/:evidenceId/download')
+  @ApiOperation({
+    summary:
+      'Download a CAP proof-of-remediation evidence file (role & campus scoped)',
+  })
+  downloadCapEvidence(
+    @Param('evidenceId', ParseUUIDPipe) evidenceId: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<StreamableFile> {
+    return this.observationsService.downloadCapEvidence(evidenceId, user);
+  }
+
   @Get(':id')
   @ApiOperation({
     summary:
-      'Get full observation details including CAP and chronological audit log timeline',
+      'Get full observation details including CAP, CAP evidences, and chronological audit log timeline',
   })
   findOne(
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,11 +103,38 @@ export class ObservationsController {
     return this.observationsService.submitCap(id, dto, user);
   }
 
+  @Post(':id/cap/evidence')
+  @Roles(UserRole.DEPT_FOCAL_PERSON)
+  @UseInterceptors(FileInterceptor('file'))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary:
+      'Upload proof-of-remediation evidence for a submitted/reopened CAP (DEPT_FOCAL_PERSON own department only)',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary' },
+        notes: { type: 'string' },
+      },
+    },
+  })
+  uploadCapEvidence(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() dto: UploadCapEvidenceDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.observationsService.uploadCapEvidence(id, file, dto, user);
+  }
+
   @Patch(':id/verify')
   @Roles(UserRole.AUDITOR)
   @ApiOperation({
     summary:
-      'Verify a submitted CAP and either CLOSE or REOPEN the observation (AUDITOR only)',
+      'Verify a submitted CAP and either CLOSE or REOPEN the observation (MAJOR_NC closure requires >= 1 CAP proof file)',
   })
   verifyCap(
     @Param('id', ParseUUIDPipe) id: string,

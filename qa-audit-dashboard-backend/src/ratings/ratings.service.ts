@@ -26,6 +26,19 @@ export class RatingsService {
   ) {}
 
   async upsert(dto: UpsertRatingDto, user: RequestUser) {
+    const isSelfAssessment = user.role === UserRole.DEPT_FOCAL_PERSON;
+    const source = isSelfAssessment
+      ? RatingSource.SELF_ASSESSMENT
+      : RatingSource.AUDITOR_RATING;
+
+    if (isSelfAssessment) {
+      if (!user.departmentId || user.departmentId !== dto.departmentId) {
+        throw new ForbiddenException(
+          'Department focal persons can only submit self-assessments for their own department',
+        );
+      }
+    }
+
     const [cycle, criterion, assignment] = await Promise.all([
       this.prisma.auditCycle.findUnique({
         where: { id: dto.cycleId },
@@ -35,16 +48,18 @@ export class RatingsService {
         where: { id: dto.criterionId, cycleId: dto.cycleId },
         select: { id: true, code: true },
       }),
-      this.prisma.auditAssignment.findUnique({
-        where: {
-          cycleId_departmentId_auditorId: {
-            cycleId: dto.cycleId,
-            departmentId: dto.departmentId,
-            auditorId: user.userId,
-          },
-        },
-        select: { id: true },
-      }),
+      isSelfAssessment
+        ? Promise.resolve({ id: 'self' })
+        : this.prisma.auditAssignment.findUnique({
+            where: {
+              cycleId_departmentId_auditorId: {
+                cycleId: dto.cycleId,
+                departmentId: dto.departmentId,
+                auditorId: user.userId,
+              },
+            },
+            select: { id: true },
+          }),
     ]);
 
     if (!cycle) {
@@ -59,7 +74,7 @@ export class RatingsService {
       );
     }
 
-    if (!assignment) {
+    if (!isSelfAssessment && !assignment) {
       throw new ForbiddenException(
         'You are not assigned as an auditor for this department in this cycle',
       );
@@ -78,7 +93,7 @@ export class RatingsService {
             cycleId: dto.cycleId,
             departmentId: dto.departmentId,
             criterionId: dto.criterionId,
-            source: RatingSource.AUDITOR_RATING,
+            source,
           },
         },
         update: {
@@ -91,12 +106,12 @@ export class RatingsService {
           departmentId: dto.departmentId,
           criterionId: dto.criterionId,
           ratedById: user.userId,
-          source: RatingSource.AUDITOR_RATING,
+          source,
           rating: dto.rating,
           remarks: dto.remarks?.trim() ?? null,
         },
         include: {
-          criterion: { select: { id: true, code: true, title: true } },
+          criterion: { select: { id: true, code: true, title: true, weight: true } },
           department: { select: { id: true, code: true, name: true } },
           ratedBy: { select: { id: true, fullName: true, email: true } },
         },
@@ -105,7 +120,9 @@ export class RatingsService {
       await this.auditLogService.log(
         {
           actorId: user.userId,
-          action: 'RATING_UPSERTED',
+          action: isSelfAssessment
+            ? 'SELF_ASSESSMENT_SAVED'
+            : 'RATING_UPSERTED',
           entityType: 'CriterionRating',
           entityId: rating.id,
           metadata: {
@@ -113,6 +130,7 @@ export class RatingsService {
             departmentId: dto.departmentId,
             criterionId: dto.criterionId,
             criterionCode: criterion.code,
+            source,
             rating: dto.rating,
           },
         },
@@ -208,14 +226,21 @@ export class RatingsService {
             ? { departmentId: { in: departmentIds } }
             : {}),
         },
-        select: { departmentId: true, rating: true },
+        select: {
+          departmentId: true,
+          rating: true,
+          criterion: { select: { weight: true } },
+        },
       }),
     ]);
 
-    const ratingsByDept = new Map<string, RatingValue[]>();
+    const ratingsByDept = new Map<
+      string,
+      Array<{ rating: RatingValue; weight: number }>
+    >();
     for (const r of ratings) {
       const list = ratingsByDept.get(r.departmentId) ?? [];
-      list.push(r.rating);
+      list.push({ rating: r.rating, weight: r.criterion.weight });
       ratingsByDept.set(r.departmentId, list);
     }
 
@@ -330,12 +355,15 @@ export class RatingsService {
             cycleId: query.cycleId,
             departmentId: query.departmentId,
           },
-          orderBy: { uploadedAt: 'desc' },
+          orderBy: [{ version: 'desc' }, { uploadedAt: 'desc' }],
           include: {
             program: {
               select: { id: true, code: true, name: true, level: true },
             },
             uploadedBy: {
+              select: { id: true, fullName: true, email: true },
+            },
+            reviewedBy: {
               select: { id: true, fullName: true, email: true },
             },
           },
@@ -364,34 +392,69 @@ export class RatingsService {
             auditor: {
               select: { id: true, fullName: true, email: true },
             },
-            cap: true,
+            cap: {
+              include: {
+                evidences: {
+                  orderBy: { uploadedAt: 'desc' },
+                  include: {
+                    uploadedBy: {
+                      select: { id: true, fullName: true, email: true },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },
     });
 
-    const ratingValues: RatingValue[] = [];
+    const auditorRatingInputs: Array<{ rating: RatingValue; weight: number }> = [];
+    const selfRatingInputs: Array<{ rating: RatingValue; weight: number }> = [];
+
     const formattedCriteria = criteria.map(({ ratings, ...criterion }) => {
       const auditorRating =
         ratings.find((r) => r.source === RatingSource.AUDITOR_RATING) ?? null;
-      const selfAssessment =
+      const selfRating =
         ratings.find((r) => r.source === RatingSource.SELF_ASSESSMENT) ?? null;
+
       if (auditorRating) {
-        ratingValues.push(auditorRating.rating);
+        auditorRatingInputs.push({
+          rating: auditorRating.rating,
+          weight: criterion.weight,
+        });
       }
+      if (selfRating) {
+        selfRatingInputs.push({
+          rating: selfRating.rating,
+          weight: criterion.weight,
+        });
+      }
+
       return {
         ...criterion,
         rating: auditorRating,
-        selfAssessment,
+        auditorRating,
+        selfRating,
       };
     });
 
-    const compliance = calculateCompliance(ratingValues);
+    const auditorCompliance = calculateCompliance(auditorRatingInputs);
+    const selfCompliance = calculateCompliance(selfRatingInputs);
+    const readinessGap =
+      Math.round(
+        (auditorCompliance.weightedCompliancePercent -
+          selfCompliance.weightedCompliancePercent) *
+          100,
+      ) / 100;
 
     return {
       cycle,
       department,
-      compliance,
+      compliance: auditorCompliance,
+      auditorCompliance,
+      selfCompliance,
+      readinessGap,
       criteria: formattedCriteria,
     };
   }
